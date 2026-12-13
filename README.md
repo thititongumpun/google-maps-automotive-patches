@@ -10,7 +10,7 @@ Changes from upstream v0.2.2:
 - The cluster navigation state Maps builds for the car (next steps, distances, lanes) is built without the `CAR_NAVIGATION_MANAGER` permission and broadcast to C5 App; nothing is sent to the car.
 - Charging-station badges drawn over the map, coloured by operator (own colours and short names, no logos). The station list comes from C5 App (`content://app.ojapp.battery/ev`, a community list of DC chargers in Thailand compiled by Piyamate Wisanuvej); no station data is in this repository. Shown while C5 App's charging-station switch is on. Emulator only so far, not yet checked on the car.
 
-Build: `./gradlew buildAndroid` (Java 21, Android SDK, `GITHUB_ACTOR` / `GITHUB_TOKEN` with `read:packages`). Output `patches/build/libs/patches-0.2.2.mpp`.
+Build: `./gradlew buildAndroid` (Java 21, Android SDK, `GITHUB_ACTOR` / `GITHUB_TOKEN` with `read:packages`). Output `patches/build/libs/patches-<version>.mpp`.
 Upstream is the `main` branch of this fork. GPL-3: keep `LICENSE` and `NOTICE`. Supply your own Maps APK; none is distributed here.
 
 ---

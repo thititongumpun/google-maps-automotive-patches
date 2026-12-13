@@ -564,4 +564,10 @@ internal fun addBydEnergyProvider(document: Document, packageName: String) {
             setAttribute("android:exported", "false")
         },
     )
+    // Omoda C5 branch (C5BatterySource): Android 11 hides another app's provider unless it is named here.
+    val queries = document.getElementsByTagName("queries").item(0) as Element?
+        ?: (document.documentElement.appendChild(document.createElement("queries")) as Element)
+    queries.appendChild(document.createElement("provider").apply { setAttribute("android:authorities", C5_BATTERY_AUTHORITY) })
 }
+
+private const val C5_BATTERY_AUTHORITY = "app.ojapp.battery"

@@ -1,0 +1,73 @@
+package app.morphe.extension.mapsautomotive.patches;
+
+import android.content.Context;
+import android.content.pm.ProviderInfo;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.SystemClock;
+
+/**
+ * Omoda C5 EV battery for {@link BydBatteryPatch}'s C5 branch (not in upstream; added 2026-12-13).
+ * <p>
+ * The reading comes from C5 App (package app.ojapp), which reads the car on the head unit and answers
+ * content://app.ojapp.battery/soc with one row: soc (percent) and elapsed (elapsedRealtime of its car read).
+ * shortcut: that read is the car service's last value, so the age check catches a dead or hung C5 App, not a car
+ * that stopped reporting; upgrade when the car's own event time is known.
+ */
+final class C5BatterySource implements BydBatterySource {
+    // shortcut: provisional C5 EV values (61.05 kWh as C5 App's TripStore; mass, powers and road load from the spec
+    // sheet and plain physics, not measured); calibrate against real trips before trusting the arrival percentage.
+    static final int CAPACITY_WH = 61050, MASS_KG = 1785, PEAK_MOTOR_POWER_W = 150000, MAX_CHARGING_RATE_W = 80000;
+    static final float ROLLING_N = 180f, LINEAR_N = 0f, DRAG_N = 0.47f;
+    /** Also in the manifest's queries element (BydBatteryPatch.kt), or Android 11 hides the provider. */
+    static final String AUTHORITY = "app.ojapp.battery";
+    private static final String OWNER = "app.ojapp";
+    private static final Uri SOC = Uri.parse("content://" + AUTHORITY + "/soc");
+    /** A reading older than this is no reading (the model's own stale limit). */
+    private static final long FRESH_MS = 30000;
+
+    private Context context;
+
+    /** Whether the C5 branch starts in this process: C5 App is installed and it, not another app, owns the authority. */
+    static boolean wanted(Context context) {
+        try {
+            ProviderInfo provider = context.getPackageManager().resolveContentProvider(AUTHORITY, 0);
+            return provider != null && OWNER.equals(provider.packageName);
+        } catch (RuntimeException error) {
+            return false;
+        }
+    }
+
+    @Override
+    public String init(Context context) {
+        this.context = context;
+        return "C5 App provider " + AUTHORITY;
+    }
+
+    @Override
+    public boolean ready() {
+        return context != null;
+    }
+
+    /** The reading, or null when C5 App has none, it is outside 0–100 or it is old: never a guessed percent. */
+    @Override
+    public BydEnergyReader.Sample read() {
+        double soc;
+        long elapsed;
+        try (Cursor cursor = context.getContentResolver().query(SOC, null, null, null, null)) {
+            if (cursor == null || !cursor.moveToFirst()) return null;
+            soc = cursor.getDouble(cursor.getColumnIndexOrThrow("soc"));
+            elapsed = cursor.getLong(cursor.getColumnIndexOrThrow("elapsed"));
+        }
+        long age = SystemClock.elapsedRealtime() - elapsed;
+        if (!(soc >= 0 && soc <= 100) || age < 0 || age > FRESH_MS) return null;
+        BydEnergyReader.Sample sample = new BydEnergyReader.Sample();
+        sample.elapsed = elapsed;
+        sample.wall = System.currentTimeMillis() - age;
+        sample.soc = soc;
+        sample.energy = CAPACITY_WH * soc / 100000.0;
+        sample.raw = -1;
+        sample.telemetryStatus = "source=c5_app";
+        return sample;
+    }
+}

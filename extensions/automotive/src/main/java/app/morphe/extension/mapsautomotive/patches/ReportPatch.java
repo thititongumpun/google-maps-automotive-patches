@@ -753,7 +753,7 @@ public final class ReportPatch {
             case SafeMode.HOME_WORK: return thai ? "ปุ่มบ้านและที่ทำงาน" : "Home and Work shortcuts";
             case SafeMode.SEARCH_CARD_COLLAPSED: return thai ? "การ์ดค้นหาเริ่มแบบย่อ" : "Search card starts collapsed";
             case SafeMode.FLOATING_MAPS: return thai ? "หน้าต่างลอย" : "Floating window";
-            case SafeMode.BYD_BATTERY: return thai ? "แบตเตอรี่ BYD" : "BYD battery";
+            case SafeMode.BYD_BATTERY: return !BydBatteryPatch.isByd() ? (thai ? "แบตเตอรี่รถ" : "Car battery") : thai ? "แบตเตอรี่ BYD" : "BYD battery";
             case SafeMode.BATTERY_ICON: return thai ? "ไอคอนแบตเตอรี่" : "Battery icon";
             case SafeMode.SEND_TO_CAR: return thai ? "ส่งไปยังรถ" : "Send to car";
             case SafeMode.MAPS_ACCOUNT: return thai ? "เลือกบัญชี Google" : "Google account switch";

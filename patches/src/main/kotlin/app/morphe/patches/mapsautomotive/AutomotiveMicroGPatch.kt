@@ -201,6 +201,8 @@ val automotiveMicroGPatch = bytecodePatch(
         skipSystemUserExit()
         applyUiDensity()
         useDriverSide()
+        useCarDistanceUnit()
+        sendGuideDestination()
         useColorScheme()
         useCarColorsOnCluster()
         useCarSatelliteOnCluster()

@@ -1,0 +1,53 @@
+name: Release
+
+# Run by hand with the next tag (v0.2.2-c5.5, ...): builds the .mpp from this branch and publishes it as a GitHub release.
+# Patch bundle only: never attach Google APKs or signing keys. A published tag is never replaced.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: New release tag, e.g. v0.2.2-c5.5
+        required: true
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check the tag
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+-c5\.[0-9]+$ ]] || { echo "::error::tag must look like v0.2.2-c5.5"; exit 1; }
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::$TAG is already released"; exit 1; fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build
+        env:
+          # settings.gradle.kts reads these for the MorpheApp GitHub Packages registry.
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GPR_KEY || secrets.GITHUB_TOKEN }}
+        run: bash ./gradlew --no-daemon --console=plain buildAndroid
+      - name: Release
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob; mpp=(patches/build/libs/*.mpp)
+          [ ${#mpp[@]} = 1 ] || { echo "::error::expected one .mpp, found ${#mpp[@]}"; exit 1; }
+          if unzip -l "${mpp[0]}" | grep -qiE '\.(apk|jks|keystore|p12|pem)$'; then echo "::error::APK or key inside the bundle"; exit 1; fi
+          sha=$(sha256sum "${mpp[0]}" | cut -d' ' -f1)
+          gh release create "$TAG" "${mpp[0]}" --target "$GITHUB_SHA" --title "C5 Maps Automotive patches ${TAG#v}" \
+            --notes "Patch bundle only. No Google APKs, no signing keys.
+
+          \`$(basename "${mpp[0]}")\` sha256 \`$sha\`"
+          echo "$TAG · $(basename "${mpp[0]}") sha256 $sha" >> "$GITHUB_STEP_SUMMARY"

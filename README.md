@@ -7,6 +7,7 @@ Changes from upstream v0.2.2:
 - Car battery comes from the C5 App content provider (`app.ojapp`) instead of BYD's; on the C5 nothing is written to the Google account.
 - Distance unit is kilometres when the car is not a BYD (the C5 reports a unit Maps reads as miles).
 - The guided destination and route line are broadcast to C5 App (`app.ojapp.MAPS_GUIDE`), for the instrument-cluster map.
+- The cluster navigation state Maps builds for the car (next steps, distances, lanes) is built without the `CAR_NAVIGATION_MANAGER` permission and broadcast to C5 App; nothing is sent to the car.
 
 Build: `./gradlew buildAndroid` (Java 21, Android SDK, `GITHUB_ACTOR` / `GITHUB_TOKEN` with `read:packages`). Output `patches/build/libs/patches-0.2.2.mpp`.
 Upstream is the `main` branch of this fork. GPL-3: keep `LICENSE` and `NOTICE`. Supply your own Maps APK; none is distributed here.

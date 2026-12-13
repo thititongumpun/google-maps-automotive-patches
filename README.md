@@ -1,3 +1,18 @@
+# C5 branch of Google Maps Automotive patches
+
+Fork of [fangkampanat/google-maps-automotive-patches](https://github.com/fangkampanat/google-maps-automotive-patches) at **v0.2.2** for one car head unit
+(Omoda C5, Desay SV, Android 11, arm64, MicroG RE `app.revanced.android.gms`). Not tested on the car to the end yet: no release until it is.
+
+Changes from upstream v0.2.2:
+- Car battery comes from the C5 App content provider (`app.ojapp`) instead of BYD's; on the C5 nothing is written to the Google account.
+- Distance unit is kilometres when the car is not a BYD (the C5 reports a unit Maps reads as miles).
+- The guided destination and route line are broadcast to C5 App (`app.ojapp.MAPS_GUIDE`), for the instrument-cluster map.
+
+Build: `./gradlew buildAndroid` (Java 21, Android SDK, `GITHUB_ACTOR` / `GITHUB_TOKEN` with `read:packages`). Output `patches/build/libs/patches-0.2.2.mpp`.
+Upstream is the `main` branch of this fork. GPL-3: keep `LICENSE` and `NOTICE`. Supply your own Maps APK; none is distributed here.
+
+---
+
 # Google Maps Automotive for MicroG-RE on BYD cars
 
 Google Maps Automotive on a BYD DiLink 3 head unit (Android 10) with [MicroG-RE 7.3.0](https://github.com/MorpheApp/MicroG-RE/releases/tag/7.3.0). The patched app, **Maps**, installs alongside phone Google Maps. This repository publishes `.mpp` bundles only; bring your own original APK.

@@ -16,12 +16,11 @@ import android.view.ViewGroup;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Locale;
 
 /**
  * Omoda C5: charging stations from C5 App drawn over the map as brand-coloured badges (not in upstream; 2026-12-13).
  * <p>
- * C5 App answers content://app.ojapp.battery/ev with its own station list (lat, lon, brand, kw, dc), empty while its
+ * C5 App answers content://app.ojapp.battery/ev with its own station list (lat, lon, label, color, dc), empty while its
  * charging-station switch is off, so that switch is the show / hide control. The badges are plain views drawn directly
  * above the map view and placed with Maps' own camera projection; touches pass through to the map.
  * shortcut: the camera class and its projection methods are named as in Maps 26.10.120003.E (the only version this
@@ -36,15 +35,6 @@ public final class C5EvPins {
     private static final long REFRESH_MS = 30000;
     private static final int MAX_PINS = 150;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    // Own colours and short names, no operator logos. First match wins; the name must start with the key or have it as a word.
-    private static final String[][] BRANDS = {
-            {"pea", "PEA", "7b2d8e"}, {"volta", "PEA", "7b2d8e"}, {"mea", "MEA", "e65100"}, {"ea anywhere", "EA", "00963f"},
-            {"elex", "EleX", "b8860b"}, {"ptt", "PTT", "1e4fa3"}, {"ev station", "PTT", "1e4fa3"}, {"evolt", "EVolt", "00897b"},
-            {"shell", "Shell", "c62828"}, {"sharge", "Sharge", "0097a7"}, {"rever", "Rever", "37474f"}, {"mg", "MG", "8e0000"},
-            {"igreen", "iGreen", "558b2f"}, {"i green", "iGreen", "558b2f"}, {"charge24", "C24", "5d4037"}, {"tesla", "Tesla", "b71c1c"},
-            {"gwm", "GWM", "424242"}, {"altervim", "Alter", "3949ab"}, {"pump charge", "Pump", "ad1457"}, {"onion", "Onion", "6a1b9a"},
-    };
-
     /** Called at the end of the map camera's constructor. */
     public static void camera(final Object cam) {
         try {
@@ -78,14 +68,6 @@ public final class C5EvPins {
         } catch (Throwable t) {
             Log.w(TAG, "attach: " + t);
         }
-    }
-
-    /** Short name and colour for a brand; an unknown brand keeps its first word in grey. */
-    static String[] badge(String brand) {
-        String b = brand == null ? "" : brand.trim(), low = b.toLowerCase(Locale.ROOT);
-        for (String[] k : BRANDS) if (low.startsWith(k[0]) || low.contains(" " + k[0])) return k;
-        String first = b.isEmpty() ? "EV" : b.split("\\s+")[0];
-        return new String[]{"", first.length() > 6 ? first.substring(0, 6) : first, "455a64"};
     }
 
     static final class Pin {
@@ -151,10 +133,9 @@ public final class C5EvPins {
                     p.lon = c.getDouble(c.getColumnIndexOrThrow("lon"));
                     if (!(Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180)) continue;
                     p.dc = c.getInt(c.getColumnIndexOrThrow("dc")) != 0;
-                    double kw = c.getDouble(c.getColumnIndexOrThrow("kw"));
-                    String[] b = badge(c.getString(c.getColumnIndexOrThrow("brand")));
-                    p.text = p.dc && kw >= 1 ? b[1] + " " + Math.round(kw) : b[1];
-                    p.color = 0xff000000 | Integer.parseInt(b[2], 16);
+                    p.text = c.getString(c.getColumnIndexOrThrow("label"));
+                    p.color = 0xff000000 | c.getInt(c.getColumnIndexOrThrow("color"));
+                    if (p.text == null || p.text.isEmpty() || p.text.length() > 16) continue;
                     out.add(p);
                 }
             } catch (Throwable t) {

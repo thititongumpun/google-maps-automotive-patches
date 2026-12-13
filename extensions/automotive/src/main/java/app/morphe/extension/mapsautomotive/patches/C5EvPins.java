@@ -25,15 +25,15 @@ import java.util.ArrayList;
  * above the map view and placed with Maps' own camera projection; touches pass through to the map.
  * shortcut: the camera class and its projection methods are named as in Maps 26.10.120003.E (the only version this
  * bundle supports); on any other shape nothing is drawn. Move to fingerprints when a second Maps version is supported.
- * shortcut: C5 App's list is centred on the car (about 25 km), so panning far away shows no badges; a nationwide list
- * needs its own feed.
+ * The list is nationwide (a few thousand rows, nearest to the car first); at most MAX_DRAWN badges are drawn at once and
+ * a badge that would cover a nearer one is left out, so a zoomed-out map stays readable.
  */
 @SuppressWarnings("unused")
 public final class C5EvPins {
     private static final String TAG = "MorpheC5Ev";
     private static final Uri EV = Uri.parse("content://" + C5BatterySource.AUTHORITY + "/ev");
     private static final long REFRESH_MS = 30000;
-    private static final int MAX_PINS = 150;
+    private static final int MAX_PINS = 5000, MAX_DRAWN = 60;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     /** Called at the end of the map camera's constructor. */
     public static void camera(final Object cam) {
@@ -90,6 +90,8 @@ public final class C5EvPins {
         private volatile boolean live;
         private Object lastCamera;
         private Pin[] drawn;
+        private final float[] px = new float[MAX_DRAWN], py = new float[MAX_DRAWN];
+        private int draws;
         private boolean broken;
 
         Pins(Context c, Object cam) {
@@ -142,9 +144,19 @@ public final class C5EvPins {
                 Log.w(TAG, "load: " + t);
                 return; // keep the last list: one failed read must not blank the map
             }
-            if (out.size() != pins.length) Log.i(TAG, "stations " + out.size());
+            Pin[] old = pins;
+            // Same list as before (the order may differ after the car moved): keep it, with its cached map points.
+            if (out.size() == old.length && (old.length == 0 || same(out.get(0), old[0]) || sum(out) == sumOld)) return;
+            sumOld = sum(out);
+            Log.i(TAG, "stations " + out.size());
             pins = out.toArray(new Pin[0]);
         }
+
+        private double sumOld;
+
+        private static boolean same(Pin a, Pin b) { return a.lat == b.lat && a.lon == b.lon && a.text.equals(b.text); }
+
+        private static double sum(ArrayList<Pin> l) { double t = 0; for (Pin p : l) t += p.lat * 3 + p.lon + p.text.length(); return t; }
 
         /** Each frame: redraw only when the camera or the list changed. */
         @Override public void run() {
@@ -188,8 +200,9 @@ public final class C5EvPins {
                 Object proj = projection.invoke(cam);
                 float h = 26 * dp, pad = 9 * dp, lift = 10 * dp, w = getWidth(), ht = getHeight();
                 int n = 0;
-                float[] px = new float[now.length], py = new float[now.length];
+                long t0 = System.nanoTime();
                 for (Pin p : now) {
+                    if (n == MAX_DRAWN) break;
                     if (p.point == null) { p.point = toPoint.invoke(null, p.lat, p.lon); p.w = ink.measureText(p.text) + 2 * pad; }
                     Object s = toScreen.invoke(proj, p.point); // null behind the camera
                     if (s == null) continue;
@@ -212,6 +225,7 @@ public final class C5EvPins {
                     canvas.drawCircle(sx, sy, 5 * dp, fill);
                     canvas.drawCircle(sx, sy, 5 * dp, edge);
                 }
+                if (++draws == 30) Log.i(TAG, "draw " + now.length + " stations, " + n + " badges, " + (System.nanoTime() - t0) / 1000 + " us");
             } catch (Throwable t) {
                 stop("draw", t);
             }

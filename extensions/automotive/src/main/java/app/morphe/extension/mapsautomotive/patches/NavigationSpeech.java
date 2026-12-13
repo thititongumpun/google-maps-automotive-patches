@@ -40,6 +40,25 @@ public final class NavigationSpeech {
     }
 
     /**
+     * Injection point, before {@link #bothVoices}: true makes Maps create the head unit's voice only. Omoda C5 (C5 App
+     * installed) while the switch is on: with both voices a male and a female voice took turns as the online voice
+     * failed and came back (owner, car 2026-12-13). Switch off: Maps' own choice.
+     */
+    public static boolean localOnly() {
+        try {
+            boolean local = enabled() && Utils.isContextSet() && C5BatterySource.wanted(Utils.getContext());
+            if (local && choice != 0) {
+                choice = 0;
+                ReportLog.i(TAG, "Maps' voices: head unit only (C5)");
+                saveState();
+            }
+            return local;
+        } catch (Throwable error) {
+            return false;
+        }
+    }
+
+    /**
      * Injection point: where Maps creates its voices, with its choice (its setting minus one: 0 local only, 1 online
      * only, else its flags decide between online only and both). Returns true to create both voices.
      */

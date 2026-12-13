@@ -409,11 +409,15 @@ internal fun BytecodePatchContext.patchNavigationTts() {
     // All discovery and guards finish before mutation. Synchronization, callbacks and cleanup stay as they are.
     mutableClassDefBy(listenerType).methods.single { result.same(it) }.addInstructions(0,
         "invoke-static/range { v$okRegister .. v$okRegister }, $NAVIGATION_SPEECH_CLASS->onlineResult(Z)V")
+    // C5 fork: localOnly() takes Maps' own "local only" branch (the if-eqz at choiceAt), so one voice speaks every prompt.
     factory.addInstructionsWithLabels(choiceAt, """
+        invoke-static { }, $NAVIGATION_SPEECH_CLASS->localOnly()Z
+        move-result v$factoryFree
+        if-nez v$factoryFree, :local
         invoke-static { v${block.choice} }, $NAVIGATION_SPEECH_CLASS->bothVoices(I)Z
         move-result v$factoryFree
         if-nez v$factoryFree, :both
-    """.trimIndent(), ExternalLabel("both", factory.getInstruction(create)))
+    """.trimIndent(), ExternalLabel("local", factory.getInstruction(h.target(choiceAt))), ExternalLabel("both", factory.getInstruction(create)))
     ready.addInstructionsWithLabels(tagCheck, """
         invoke-static { v4, v3 }, $NAVIGATION_SPEECH_CLASS->localReady(Ljava/lang/Object;Ljava/lang/Object;)Z
         move-result v$readyFree

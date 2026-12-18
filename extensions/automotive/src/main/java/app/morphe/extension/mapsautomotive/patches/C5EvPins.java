@@ -25,7 +25,7 @@ import java.util.ArrayList;
  * above the map view and placed with Maps' own camera projection; touches pass through to the map.
  * shortcut: the camera class and its projection methods are named as in Maps 26.10.120003.E (the only version this
  * bundle supports); on any other shape nothing is drawn. Move to fingerprints when a second Maps version is supported.
- * The list is nationwide (a few thousand rows, nearest to the car first); at most MAX_DRAWN badges are drawn at once and
+ * The list is TomTom's stations around the car (C5 App, nearest first); at most MAX_DRAWN badges are drawn at once and
  * a badge that would cover a nearer one is left out, so a zoomed-out map stays readable.
  */
 @SuppressWarnings("unused")

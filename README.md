@@ -1,7 +1,7 @@
 # C5 branch of Google Maps Automotive patches
 
 Fork of [fangkampanat/google-maps-automotive-patches](https://github.com/fangkampanat/google-maps-automotive-patches) at **v0.2.3** (this release: [**v0.2.3-c5.1**](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.3-c5.1)) for one car head unit
-(Omoda C5, Desay SV, Android 11, arm64, MicroG RE `app.revanced.android.gms`). Not tested on the car to the end yet: no release until it is.
+(Omoda C5, Desay SV, Android 11, arm64, MicroG RE `app.revanced.android.gms`).
 
 Changes from upstream v0.2.3:
 - Car battery comes from the C5 App content provider (`app.ojapp`) instead of BYD's; on the C5 nothing is written to the Google account.

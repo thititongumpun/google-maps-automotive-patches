@@ -145,16 +145,15 @@ public final class C5EvPins {
                 return; // keep the last list: one failed read must not blank the map
             }
             Pin[] old = pins;
-            // Same list as before (the order may differ after the car moved): keep it, with its cached map points.
-            if (out.size() == old.length && (old.length == 0 || same(out.get(0), old[0]) || sum(out) == sumOld)) return;
+            // Same list as before (the order may differ after the car moved): keep it, with its cached map points. Only the
+            // order-free sum decides: C5 App's TomTom list keeps its size (100) and often its nearest station when it moves.
+            if (out.size() == old.length && sum(out) == sumOld) return;
             sumOld = sum(out);
             Log.i(TAG, "stations " + out.size());
             pins = out.toArray(new Pin[0]);
         }
 
         private double sumOld;
-
-        private static boolean same(Pin a, Pin b) { return a.lat == b.lat && a.lon == b.lon && a.text.equals(b.text); }
 
         private static double sum(ArrayList<Pin> l) { double t = 0; for (Pin p : l) t += p.lat * 3 + p.lon + p.text.length(); return t; }
 

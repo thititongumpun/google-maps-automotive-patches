@@ -1,6 +1,6 @@
 # C5 branch of Google Maps Automotive patches
 
-Fork of [fangkampanat/google-maps-automotive-patches](https://github.com/fangkampanat/google-maps-automotive-patches) at **v0.2.4** (this release: [**v0.2.4-c5.1**](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.4-c5.1)) for one car head unit
+Fork of [fangkampanat/google-maps-automotive-patches](https://github.com/fangkampanat/google-maps-automotive-patches) at **v0.2.4** (this release: [**v0.2.4-c5.2**](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.4-c5.2)) for one car head unit
 (Omoda C5, Desay SV, Android 11, arm64, MicroG RE `app.revanced.android.gms`).
 
 Changes from upstream v0.2.4:
@@ -10,7 +10,9 @@ Changes from upstream v0.2.4:
 - The cluster navigation state Maps builds for the car (next steps, distances, lanes) is built without the `CAR_NAVIGATION_MANAGER` permission and broadcast to C5 App; nothing is sent to the car.
 - Charging-station badges drawn over the map, coloured by operator (own colours and short names, no logos). The station list comes from C5 App (`content://app.ojapp.battery/ev`, TomTom's stations around the car, fetched by C5 App); no station data is in this repository. Shown while C5 App's charging-station switch is on. Emulator only so far, not yet checked on the car.
 
-The speed-based range table and its battery reserve setting require BYD energy data and stay hidden on C5.
+In Car battery, Range by speed estimates kilometres at 80–120 km/h from a C5 App reading up to 30 seconds old. Choose 0, 5, 10, 15 or 20% to keep. This only changes the table. Maps routing and arrival settings stay unchanged.
+
+The C5 estimate assumes a level road, steady speed, 61.05 kWh capacity, 90% drivetrain efficiency and 1 kW for A/C and accessories. These provisional values have not been calibrated against real trips. Wind, hills, temperature and battery wear can reduce actual range.
 
 Build: `sh gradlew buildAndroid` (Java 21, Android SDK, `GITHUB_ACTOR` / `GITHUB_TOKEN` with `read:packages`). Output `patches/build/libs/patches-<version>.mpp`.
 Upstream is the `main` branch of this fork. GPL-3: keep `LICENSE` and `NOTICE`. Supply your own Maps APK; none is distributed here.
@@ -121,7 +123,7 @@ Reports leave out your location, e-mail, VIN and push tokens, and are deleted af
 ## Patches list
 
 <!-- PATCHES_START -->
-[v0.2.4-c5.1](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.4-c5.1) · 22 patches
+[v0.2.4-c5.2](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.4-c5.2) · 22 patches
 
 Eligible versions: Any version.
 

@@ -2297,7 +2297,7 @@ public final class BydBatteryPatch {
         private final Badge kmBadge, healthBadge, temperatureBadge, outsideBadge;
         private final LinearLayout badges, badgeRowTop, badgeRowBottom;
         private final LinearLayout range, rangeTable, loadChoices;
-        private static final int[] RANGE_TARGETS = {0, 5, 10, 20};
+        private final int[] rangeTargets = c5 ? new int[]{0, 5, 10, 15, 20} : new int[]{0, 5, 10, 20};
         private final TextView rangeToggle, rangeStart, rangeTarget, rangeNote, loadToggle;
         private final TextView[] distances = new TextView[BydSpeedRange.COLUMNS];
         private boolean rangeOpen, loadOpen, compact;
@@ -2448,7 +2448,7 @@ public final class BydBatteryPatch {
             SharedPreferences prefs = host.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
             rangeOpen = prefs.getBoolean(KEY_RANGE_OPEN, true);
             int savedTarget = prefs.getInt(KEY_RANGE_TARGET, 0);
-            for (int choice : RANGE_TARGETS) if (choice == savedTarget) targetPercent = choice;
+            for (int choice : rangeTargets) if (choice == savedTarget) targetPercent = choice;
             LinearLayout rangeHeader = horizontal();
             rangeToggle = disclosure(accent);
             rangeToggle.setText(thai ? "ระยะทางตามความเร็ว" : "Range by speed");
@@ -2782,7 +2782,8 @@ public final class BydBatteryPatch {
             setTemperatureBadge(fresh);
             layoutBadges();
 
-            boolean canEstimate = fresh && sampledAt > 0 && now - sampledAt <= FRESH_MS && file != null && smallBatteryWh <= 0;
+            boolean canEstimate = fresh && sampledAt > 0 && now >= sampledAt && now - sampledAt <= FRESH_MS
+                    && (c5 || file != null) && smallBatteryWh <= 0;
             show(range, canEstimate);
             if (canEstimate) updateRange(file, now);
             else dismissRangeMenu();
@@ -3099,7 +3100,7 @@ public final class BydBatteryPatch {
             menu.addView(label);
             LinearLayout choices = horizontal();
             menu.addView(choices);
-            for (int target : RANGE_TARGETS) {
+            for (int target : rangeTargets) {
                 TextView choice = text(15, primary, true);
                 choice.setGravity(Gravity.CENTER);
                 choice.setMinHeight(px(48));
@@ -3198,6 +3199,15 @@ public final class BydBatteryPatch {
                         : (thai ? "แบตถึงระดับที่เลือกแล้ว" : "Battery has reached the selected level"));
                 return;
             }
+            if (c5) {
+                for (int i = 0; i < distances.length; i++) {
+                    int km = BydSpeedRange.kilometres(availableWh, BydSpeedRange.c5WhKm(i));
+                    showDistance(i, km, thai ? " จากแบบจำลอง C5" : " from the C5 model");
+                }
+                rangeNote.setText(thai ? "* ประมาณจากแบบจำลอง C5 บนทางราบ · แอร์และอุปกรณ์ไฟฟ้า 1 kW"
+                        : "* C5 estimate on level roads · A/C and accessories 1 kW");
+                return;
+            }
             // Reuse a recent read across dialog opens. The two-second refresh only reprices the current energy.
             if (rangeData == null || rangeData.file != file || (displayedRange != rangeData
                     && rangeData.measured != null && now - rangeData.startedAt > RangeData.REUSE_MS)) {
@@ -3230,11 +3240,7 @@ public final class BydBatteryPatch {
                     if (model) modelCount++;
                     else tripCount++;
                 }
-                String value = km < 0 ? "–" : String.valueOf(km);
-                distances[i].setText(model && km >= 0 ? value + "*" : value);
-                distances[i].setContentDescription(BydSpeedRange.speed(i) + (thai ? " กม./ชม. " : " km/h ")
-                        + (km < 0 ? (thai ? "ไม่มีข้อมูล" : "unavailable") : value + (thai ? " กม." : " km")
-                        + (model ? (thai ? " จากแบบจำลอง BYD" : " from the BYD model") : "")));
+                showDistance(i, km, model ? (thai ? " จากแบบจำลอง BYD" : " from the BYD model") : "");
             }
             if (tripCount == 0 && modelCount == 0) {
                 rangeNote.setText(thai ? "ยังไม่มีข้อมูลระยะทาง" : "Range unavailable");
@@ -3245,6 +3251,14 @@ public final class BydBatteryPatch {
             } else {
                 rangeNote.setText(thai ? "ประมาณจากทริปจริง · * จากแบบจำลอง BYD" : "Estimated from your trips · * BYD model");
             }
+        }
+
+        private void showDistance(int i, int km, String source) {
+            String value = km < 0 ? "–" : String.valueOf(km);
+            distances[i].setText(!source.isEmpty() && km >= 0 ? value + "*" : value);
+            distances[i].setContentDescription(BydSpeedRange.speed(i) + (thai ? " กม./ชม. " : " km/h ")
+                    + (km < 0 ? (thai ? "ไม่มีข้อมูล" : "unavailable") : value + (thai ? " กม." : " km")
+                    + source));
         }
 
         private void selectLoad(int preset) {

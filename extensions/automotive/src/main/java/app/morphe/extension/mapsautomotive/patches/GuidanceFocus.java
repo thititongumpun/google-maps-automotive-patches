@@ -109,7 +109,13 @@ public final class GuidanceFocus {
         boolean thai = UiDensityPatch.isThai(context);
         String why = unavailable(context, thai);
         if (why != null) return why;
-        return chosen(context) ? (thai ? "เปิด" : "On") : (thai ? "ปิด" : "Off");
+        return state(chosen(context), thai);
+    }
+
+    /** The row says the state, not an action. */
+    private static String state(boolean on, boolean thai) {
+        return on ? (thai ? "เปิดอยู่ · เพลงดังเท่าเดิม" : "On · music keeps its volume")
+                : (thai ? "ปิดอยู่ · เพลงเบาลงตอนพูด" : "Off · music gets quieter");
     }
 
     /** Why the switch does nothing here, or null. */
@@ -135,8 +141,15 @@ public final class GuidanceFocus {
                 ? "เพลงดังเท่าเดิมตอน Maps พูดนำทาง ถ้าไม่ได้ยินเสียงนำทาง ให้ปิดตัวเลือกนี้ มีผลตั้งแต่ประโยคถัดไป"
                 : "Music keeps its volume while Maps speaks a direction. If you can't hear directions, turn this off. "
                 + "Applies from the next direction.");
-        builder.setPositiveButton(thai ? "เปิด" : "On", (dialog, which) -> choose(host, container, true))
-                .setNegativeButton(thai ? "ปิด" : "Off", (dialog, which) -> choose(host, container, false))
+        // Radio rows: two plain buttons did not show which one is on (owner, 2026-12-22).
+        boolean before = chosen(host);
+        String[] labels = {thai ? "เปิด · เพลงดังเท่าเดิม" : "On · music keeps its volume",
+                thai ? "ปิด · เพลงเบาลงตอนพูด" : "Off · music gets quieter"};
+        builder.setSingleChoiceItems(labels, before ? 0 : 1, (dialog, which) -> {
+                    dialog.dismiss();
+                    if ((which == 0) != before) choose(host, container, which == 0);
+                })
+                .setNegativeButton(thai ? "ยกเลิก" : "Cancel", null)
                 .show();
     }
 

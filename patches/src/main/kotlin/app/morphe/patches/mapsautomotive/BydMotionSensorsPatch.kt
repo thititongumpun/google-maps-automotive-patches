@@ -110,7 +110,9 @@ val bydMotionSensorsPatch = bytecodePatch(
         requireExtensionMethod(WHEEL_SPEED_CLASS, "start", listOf(OBJECT), "V")
         requireExtensionMethod(WHEEL_SPEED_CLASS, "stop", listOf(), "V")
         requireExtensionMethod(WHEEL_SPEED_CLASS, "post", listOf(OBJECT, "F"), "V")
+        requireExtensionMethod(WHEEL_SPEED_CLASS, "fromCar", listOf("F"), "V")
         val event = speedEvent()
+        noteCarSpeed(event)
         val bus = eventBus(event)
         addSpeedPost(event, bus)
         hookPipelineStart(event, bus)
@@ -244,7 +246,7 @@ private fun BytecodePatchContext.routeRegistrations(input: ClassDef) {
 
 // The speed event: the type the car service's 200 ms speed mapper builds with a float, and the event interface the
 // mapper returns.
-private class SpeedEvent(val type: String, val eventInterface: String)
+private class SpeedEvent(val type: String, val eventInterface: String, val mapper: Method)
 
 private fun BytecodePatchContext.speedEvent(): SpeedEvent {
     val found = mutableListOf<Pair<Method, String>>()
@@ -272,7 +274,22 @@ private fun BytecodePatchContext.speedEvent(): SpeedEvent {
         throw PatchException("Speed event $type or its float constructor is not public")
     }
     motionLogger.info("Wheel speed: event $type (${mapper.definingClass}->${mapper.name} returns ${mapper.returnType})")
-    return SpeedEvent(type, mapper.returnType)
+    return SpeedEvent(type, mapper.returnType, mapper)
+}
+
+// Omoda C5 (not in upstream): its android.car can give Maps the speed itself. WheelSpeed.fromCar notes each speed right
+// before the mapper builds its event, so Tunnel arrow knows that Maps has one.
+private fun BytecodePatchContext.noteCarSpeed(event: SpeedEvent) {
+    val sites = event.mapper.implementation!!.instructions.withIndex().filter { (_, instruction) ->
+        memberKey(instruction) == "${event.type}-><init>(F)V"
+    }
+    val method = mutableMethodOf(event.mapper)
+    sites.reversed().forEach { (index, instruction) ->
+        val speed = (instruction as? FiveRegisterInstruction)?.registerD
+            ?: throw PatchException("Unexpected speed event constructor call in ${event.mapper}")
+        method.addInstructions(index, "invoke-static/range { v$speed .. v$speed }, $WHEEL_SPEED_CLASS->fromCar(F)V")
+    }
+    motionLogger.info("Wheel speed: ${sites.size} car speeds noted in ${event.mapper.definingClass}")
 }
 
 // The event bus: the class whose register method holds "GmmEventBusImpl.register ", and its post method: the one that

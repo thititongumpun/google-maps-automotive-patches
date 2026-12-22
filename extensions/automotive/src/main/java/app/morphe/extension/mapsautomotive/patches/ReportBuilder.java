@@ -477,6 +477,7 @@ final class ReportBuilder {
                 .put("traffic_delay", SafeMode.included(SafeMode.TRAFFIC_DELAY) ? TrafficDelay.report(context) : JSONObject.NULL)
                 .put("battery_icon", SafeMode.included(SafeMode.BATTERY_ICON) ? BatteryIcon.report(context) : JSONObject.NULL)
                 .put("navigation_speech", SafeMode.included(SafeMode.NAVIGATION_SPEECH) ? NavigationSpeech.report() : JSONObject.NULL)
+                .put("guidance_no_duck", SafeMode.included(SafeMode.GUIDANCE_NO_DUCK) ? GuidanceFocus.report(context) : JSONObject.NULL)
                 .put("floating_maps", SafeMode.included(SafeMode.FLOATING_MAPS) ? FloatingMaps.report(context) : JSONObject.NULL)
                 .put("gps_interval", SafeMode.included(SafeMode.GPS_INTERVAL) ? GpsInterval.report() : JSONObject.NULL)
                 .put("motion_sensors", SafeMode.included(SafeMode.MOTION_SENSORS) ? MotionSensors.report() : JSONObject.NULL)

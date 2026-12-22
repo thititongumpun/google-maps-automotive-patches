@@ -149,6 +149,69 @@ public final class WheelSpeed {
         return bus != null;
     }
 
+    /** The last speed Maps' own car service got (m/s), when, and how many: the Omoda C5 has android.car, a BYD has not. */
+    private static volatile float carMps;
+    private static volatile long carAtMs;
+    private static volatile int carSpeeds;
+    /** The car's speed counts only while it matches GPS: a value stuck at 0 or in another unit must not hold the arrow. */
+    static final SpeedGate carGate = new SpeedGate();
+    private static volatile long carCheckedMs;
+    private static volatile long carFixNanos;
+
+    /** Injection point: where Maps turns the car's PERF_VEHICLE_SPEED into its speed event. Only noted; Maps posts it. */
+    public static void fromCar(float mps) {
+        try {
+            if (!plausible(mps) || BydBatteryPatch.isByd()) return;
+            carMps = mps;
+            carAtMs = android.os.SystemClock.elapsedRealtime();
+            if (carSpeeds++ == 0) ReportLog.i(TAG, "Maps gets the car's speed from android.car: " + mps + " m/s");
+            if (carAtMs - carCheckedMs < 1_000) return;
+            carCheckedMs = carAtMs;
+            Utils.runOnBackgroundThread(() -> checkCarAgainstGps(mps));
+        } catch (Throwable error) {
+            // Noting only.
+        }
+    }
+
+    /** Once a second: a new GPS fix at most 1.5 s old goes to the check with the car's speed of now. */
+    private static void checkCarAgainstGps(float mps) {
+        Location fix = BydAltitude.lastGpsFix(Utils.getContext());
+        if (fix == null || !fix.hasSpeed()) return;
+        long fixNanos = fix.getElapsedRealtimeNanos(), age = SystemClock.elapsedRealtimeNanos() - fixNanos;
+        if (fixNanos == carFixNanos || age < 0 || age > MAX_FIX_AGE_NANOS) return;
+        carFixNanos = fixNanos;
+        double gpsKmh = fix.getSpeed() * 3.6;
+        if (gpsKmh < SpeedGate.MIN_GPS_KMH && !(fix.hasAccuracy() && fix.getAccuracy() <= MAX_SLOW_FIX_ACCURACY_M)) return;
+        int change = carGate.pair(Math.abs(mps) * 3.6, gpsKmh);
+        if (change == SpeedGate.UNCHANGED) return;
+        ReportLog.i(TAG, "android.car's speed " + (change == SpeedGate.PASSED ? "matches" : "no longer matches") + " the GPS speed ("
+                + carGate.lastChange() + ")");
+    }
+
+    static boolean plausible(float mps) {
+        return Math.abs(mps) <= 100; // false for NaN
+    }
+
+    /** Whether Maps got the car's speed just now, from this class or from its own car service. */
+    static boolean fresh(long now) {
+        return fresh(running(), postedAtMs, SafeMode.on(SafeMode.WHEEL_SPEED) && carGate.passed(), carAtMs, now);
+    }
+
+    static boolean fresh(boolean feeding, long postedAt, boolean carOn, long carAt, long now) {
+        return feeding && postedAt > 0 && now - postedAt <= TunnelArrow.FRESH_MS
+                || carOn && carAt > 0 && now - carAt <= TunnelArrow.FRESH_MS;
+    }
+
+    /** For the Tunnel arrow switch: the car's speed right now, to compare with the dashboard. Empty on a BYD. */
+    static String carNote(boolean thai) {
+        if (BydBatteryPatch.isByd()) return "";
+        if (carAtMs == 0 || SystemClock.elapsedRealtime() - carAtMs > TunnelArrow.FRESH_MS) return thai ? " (ตอนนี้ยังไม่ได้ความเร็วจากรถ)" : " (no speed from the car now)";
+        int kmh = Math.round(Math.abs(carMps) * 3.6f);
+        boolean ok = carGate.passed();
+        return thai ? " (ความเร็วจากรถตอนนี้ " + kmh + " กม./ชม. " + (ok ? "ตรงกับ GPS" : "กำลังเทียบกับ GPS") + ")"
+                : " (the car's speed now: " + kmh + " km/h, " + (ok ? "matches GPS" : "checking against GPS") + ")";
+    }
+
     /** Injection point: right before Maps' location pipeline deletes its inertial monitor (the pipeline's stop). */
     public static void stop() {
         try {
@@ -415,6 +478,9 @@ public final class WheelSpeed {
         double max = maxKmh;
         return new JSONObject()
                 .put("status", status)
+                .put("car_speeds", carSpeeds)
+                .put("car_gps_check", carGate.report())
+                .put("car_mps", carSpeeds == 0 ? JSONObject.NULL : Math.round(carMps * 100) / 100.0)
                 .put("running", bus != null)
                 .put("starts", starts)
                 .put("stops", stops)

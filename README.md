@@ -1,6 +1,6 @@
 # C5 branch of Google Maps Automotive patches
 
-Fork of [fangkampanat/google-maps-automotive-patches](https://github.com/fangkampanat/google-maps-automotive-patches) at **v0.2.4** (this release: [**v0.2.4-c5.2**](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.4-c5.2)) for one car head unit
+Fork of [fangkampanat/google-maps-automotive-patches](https://github.com/fangkampanat/google-maps-automotive-patches) at **v0.2.4** (this release: [**v0.2.4-c5.3**](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.4-c5.3)) for one car head unit
 (Omoda C5, Desay SV, Android 11, arm64, MicroG RE `app.revanced.android.gms`).
 
 Changes from upstream v0.2.4:
@@ -8,6 +8,8 @@ Changes from upstream v0.2.4:
 - Distance unit is kilometres when the car is not a BYD (the C5 reports a unit Maps reads as miles).
 - The guided destination and route line are broadcast to C5 App (`app.ojapp.MAPS_GUIDE`), for the instrument-cluster map.
 - The cluster navigation state Maps builds for the car (next steps, distances, lanes) is built without the `CAR_NAVIGATION_MANAGER` permission and broadcast to C5 App; nothing is sent to the car.
+- Guidance without ducking: a switch in Settings (off by default) that keeps the music at its volume while Maps speaks a direction. Not yet tested in the car: without the request the head unit may also keep its navigation sound channel closed, so check that directions are heard before relying on it.
+- Tunnel arrow also counts the speed Maps gets from the head unit's own `android.car` (a BYD has none). It counts only while it matches GPS (about 15 s above 20 km/h first). The text in the Position and arrow row shows it. Not yet confirmed that the C5 sends it.
 - Charging-station badges drawn over the map, coloured by operator (own colours and short names, no logos). The station list comes from C5 App (`content://app.ojapp.battery/ev`, TomTom's stations around the car, fetched by C5 App); no station data is in this repository. Shown while C5 App's charging-station switch is on. Emulator only so far, not yet checked on the car.
 
 In Car battery, Range by speed estimates kilometres at 80–120 km/h from a C5 App reading up to 30 seconds old. Choose 0, 5, 10, 15 or 20% to keep. This only changes the table. Maps routing and arrival settings stay unchanged.
@@ -123,7 +125,7 @@ Reports leave out your location, e-mail, VIN and push tokens, and are deleted af
 ## Patches list
 
 <!-- PATCHES_START -->
-[v0.2.4-c5.2](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.4-c5.2) · 22 patches
+[v0.2.4-c5.3](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.4-c5.3) · 23 patches
 
 Eligible versions: Any version.
 
@@ -140,6 +142,7 @@ Eligible versions: Any version.
 | Floating Maps window | Shows the next turn, the map and the arrival time in a small window at the bottom right during guidance, when the camera, another app or Home covers Maps. Tap the window to open Maps; drag it to move it, or drag its top-left corner to resize it. On BYD it shows only in D; after P, R or N it comes back after 30 s in D. It needs "Display over other apps"; its Settings row opens that page, turns the window on or off, keeps it off Home and sets its size and opacity. |  |
 | Google Maps Automotive for MicroG-RE | Runs Google Maps for Android Automotive on Android 10 with MicroG-RE 7.3.0, named "Maps" unless the App name option says otherwise. Adds display size, language, driver side and day/night color settings, a problem report, an update check and a safe mode. The cluster map uses the main map's colors and satellite layer. | • App name |
 | Google account switch | Choose which Google account in MicroG-RE Maps uses, in a Google account row in Settings. Another app signed with your key, or adb, can switch it with the broadcast app.morphe.mapsautomotive.SWITCH_ACCOUNT sent to Maps' package. |  |
+| Guidance without ducking | Omoda C5 only: keeps the music at its volume while Maps speaks a direction. Off by default: turn it on in the Keep music volume during directions row in Settings. |  |
 | Home and Work shortcuts | Turns the third and fourth icons under the search box into Home and Work, but keeps a charging or gas station icon there. Tap Home or Work to start the route to the place saved in your Google account. |  |
 | Location in the background | On Android 10, keeps Maps' GPS working while another app covers Maps during guidance or with Maps in a launcher's frame, with a notification. A switch in the Position and arrow row in Settings. |  |
 | Navigation speech | Lets Maps use the head unit's text-to-speech voice for spoken directions when Google's online voice has none ready, so you hear street names instead of short canned prompts. |  |

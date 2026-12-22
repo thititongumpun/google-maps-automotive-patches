@@ -82,8 +82,9 @@ public final class PositionArrow {
                 return thai ? "ลูกศรวิ่งตามรถ ไม่เด้งถอยหลังตอนขับหรือตอนหยุด"
                         : "The arrow follows the car without jumping back while driving or stopping";
             case SafeMode.TUNNEL_ARROW:
-                return thai ? "เมื่อ Maps ได้ความเร็วจากรถ ลูกศรไม่เป็นสีเทาและไม่ขึ้นค้นหา GPS นานสูงสุด 3 นาที"
-                        : "While Maps gets the car's speed: no grey arrow or GPS search, for up to 3 minutes";
+                return (thai ? "เมื่อ Maps ได้ความเร็วจากรถ ลูกศรไม่เป็นสีเทาและไม่ขึ้นค้นหา GPS นานสูงสุด 3 นาที"
+                        : "While Maps gets the car's speed: no grey arrow or GPS search, for up to 3 minutes")
+                        + WheelSpeed.carNote(thai);
             case SafeMode.TUNNEL_RHYTHM:
                 return thai ? "เมื่อไม่มี GPS ลูกศรขยับถี่เท่าตอนมี GPS" : "Without GPS the arrow moves as often as with GPS";
             case SafeMode.PIPELINE_PRIORITY:

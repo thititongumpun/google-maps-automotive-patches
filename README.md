@@ -12,7 +12,7 @@ Changes from upstream v0.2.4:
 
 In Car battery, Range by speed estimates kilometres at 80–120 km/h from a C5 App reading up to 30 seconds old. Choose 0, 5, 10, 15 or 20% to keep. This only changes the table. Maps routing and arrival settings stay unchanged.
 
-The C5 estimate assumes a level road, steady speed, 61.05 kWh capacity, 90% drivetrain efficiency and 1 kW for A/C and accessories. These provisional values have not been calibrated against real trips. Wind, hills, temperature and battery wear can reduce actual range.
+The C5 estimate assumes a level road, steady speed, 61.05 kWh capacity, 90% drivetrain efficiency and 1 kW for A/C and accessories. These values come from the spec sheet and plain physics and were not fitted to the car. Checked against car logs from November and December 2026: over ten stretches averaging 79–115 km/h (67 km in total), the formula gave about 4% more energy use than the battery percentage showed. Single stretches ranged from 12% too low to 27% too high, and one more was left out because its battery reading barely moved. The logs hold about one reading a minute, so this is a rough check. Mixed driving with stops used about 15% more than the steady-speed formula. Wind, hills, temperature and battery wear can reduce actual range.
 
 Build: `sh gradlew buildAndroid` (Java 21, Android SDK, `GITHUB_ACTOR` / `GITHUB_TOKEN` with `read:packages`). Output `patches/build/libs/patches-<version>.mpp`.
 Upstream is the `main` branch of this fork. GPL-3: keep `LICENSE` and `NOTICE`. Supply your own Maps APK; none is distributed here.

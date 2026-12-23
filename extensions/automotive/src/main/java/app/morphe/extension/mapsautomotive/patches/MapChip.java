@@ -258,7 +258,7 @@ final class MapChip {
     private static double readSpeed() {
         double speed;
         try {
-            speed = BydBatteryPatch.speedKmh();
+            speed = BydBatteryPatch.isC5() ? C5BatterySource.speedKmh(application) : BydBatteryPatch.speedKmh();
         } catch (Throwable error) {
             speed = Double.NaN;
         }

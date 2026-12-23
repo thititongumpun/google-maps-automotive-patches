@@ -235,6 +235,7 @@ public final class BydBatteryPatch {
     private static volatile boolean active;
     /** The Omoda C5 branch ({@link C5BatterySource}): the same hooks, none of the BYD tables, learning, logs or uploads. */
     private static volatile boolean c5;
+    private static DcSent c5Dc;
     /** C5 App's km per 1% of the last reading, NaN while it has too few trips. */
     private static volatile double c5KmPerPercent = Double.NaN;
     private static volatile byte[] energyModel;
@@ -443,6 +444,14 @@ public final class BydBatteryPatch {
         HandlerThread thread = new HandlerThread(TAG, Process.THREAD_PRIORITY_BACKGROUND);
         thread.start();
         worker = new Handler(thread.getLooper());
+        // Built once: neither the capacity nor the peak changes. Any failure leaves the model as before, without curves.
+        try {
+            if (SafeMode.on(base, SafeMode.DC_CHARGING)) {
+                c5Dc = new DcSent(C5BatterySource.DC_PLAN, BydDcCurve.GENERIC, C5BatterySource.dcCurves());
+            }
+        } catch (RuntimeException error) {
+            ReportLog.w(TAG, "C5 charging curves not built: " + BydEnergyReader.describe(error));
+        }
         c5 = true;
         active = true;
         worker.postDelayed(BydBatteryPatch::pollC5, START_DELAY_MS);
@@ -459,7 +468,7 @@ public final class BydBatteryPatch {
                 int current = (int) Math.round(capacityWh * sample.soc / 100);
                 byte[] encoded = encodeEnergyModel(current, capacityWh, C5BatterySource.MASS_KG,
                         C5BatterySource.PEAK_MOTOR_POWER_W, C5BatterySource.MAX_CHARGING_RATE_W, C5BatterySource.ROLLING_N,
-                        C5BatterySource.LINEAR_N, C5BatterySource.DRAG_N, null);
+                        C5BatterySource.LINEAR_N, C5BatterySource.DRAG_N, c5Dc);
                 boolean changed = energyModel == null || (int) sample.soc != (int) lastSoc;
                 synchronized (MODEL_LOCK) {
                     energyModelKind = "c5";
@@ -1697,7 +1706,7 @@ public final class BydBatteryPatch {
                 dc != null ? dc.plan.peakW : DEMO_MAX_CHARGING_RATE_W, a, b, c, dc);
     }
 
-    /** The fallback model for a car with these values (the Omoda C5 branch passes its own and no DC curves). */
+    /** The fallback model for a car with these values (the Omoda C5 branch passes its own). */
     static byte[] encodeEnergyModel(int currentWh, int capacityWh, int massKg, int peakMotorPowerW, int maxChargingRateW,
             float a, float b, float c, DcSent dc) {
         ByteArrayOutputStream battery = new ByteArrayOutputStream();

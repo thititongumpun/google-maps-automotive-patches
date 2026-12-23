@@ -1,6 +1,6 @@
 # C5 branch of Google Maps Automotive patches
 
-Fork of [fangkampanat/google-maps-automotive-patches](https://github.com/fangkampanat/google-maps-automotive-patches) at **v0.2.5** (this release: [**v0.2.5-c5.1**](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.5-c5.1)) for one car head unit
+Fork of [fangkampanat/google-maps-automotive-patches](https://github.com/fangkampanat/google-maps-automotive-patches) at **v0.2.5** (this release: [**v0.2.5-c5.2**](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.5-c5.2)) for one car head unit
 (Omoda C5, Desay SV, Android 11, arm64, MicroG RE `app.revanced.android.gms`).
 
 Changes from upstream v0.2.5:
@@ -10,7 +10,11 @@ Changes from upstream v0.2.5:
 - The cluster navigation state Maps builds for the car (next steps, distances, lanes) is built without the `CAR_NAVIGATION_MANAGER` permission and broadcast to C5 App; nothing is sent to the car.
 - Guidance without ducking: a switch in Settings (off by default) that keeps the music at its volume while Maps speaks a direction. Not yet tested in the car: without the request the head unit may also keep its navigation sound channel closed, so check that directions are heard before relying on it.
 - Tunnel arrow also counts the speed Maps gets from the head unit's own `android.car` (a BYD has none). It counts only while it matches GPS (about 15 s above 20 km/h first). The text in the Position and arrow row shows it. Not yet confirmed that the C5 sends it.
-- Charging-station badges drawn over the map, coloured by operator (own colours and short names, no logos). The station list comes from C5 App (`content://app.ojapp.battery/ev`, TomTom's stations around the car, fetched by C5 App); no station data is in this repository. Shown while C5 App's charging-station switch is on. Emulator only so far, not yet checked on the car.
+- Charging-station badges drawn over the map, coloured by operator (own colours and short names, no logos). The station list comes from C5 App (`content://app.ojapp.battery/ev`, TomTom's stations around the car, fetched by C5 App); no station data is in this repository. Shown while C5 App's charging-station switch is on. Needs an account signed in to MicroG-RE: signed out, Google refuses Maps' requests, so the map stays grey and no badge shows.
+- Free chargers on those badges (`PTT 120 2/4` = 2 of 4 DC plugs free), for the three nearest DC stations that report it; most stations report nothing. C5 App asks at most once in 2 minutes. Not yet tested in the car.
+- A tap on a badge asks Maps for the route there; drags, pinches and long presses that start on a badge go to Maps as before (a long press opens Maps' own page for that point). A tap during guidance sends the same request, without asking first. The start of guidance and a tap during guidance are not yet tested, on the emulator or in the car.
+- The car's speed beside the battery on the map, from C5 App (`content://app.ojapp.battery/speed`) while it records a trip. Only shown; Maps' own position does not use it. Not yet tested in the car.
+- DC charging curves for the C5 in Maps' energy model: upstream's generic shape with a 110 kW peak, which gives the maker's 28 minutes for 30-80%. Not measured on this car.
 
 In Car battery, Range by speed estimates kilometres at 80–120 km/h from a C5 App reading up to 30 seconds old. Choose 0, 5, 10, 15 or 20% to keep. This only changes the table. Maps routing and arrival settings stay unchanged.
 
@@ -125,7 +129,7 @@ Reports leave out your location, e-mail, VIN and push tokens, and are deleted af
 ## Patches list
 
 <!-- PATCHES_START -->
-[v0.2.5-c5.1](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.5-c5.1) · 24 patches
+[v0.2.5-c5.2](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.5-c5.2) · 24 patches
 
 Eligible versions: Any version.
 

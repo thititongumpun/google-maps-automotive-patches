@@ -6,6 +6,8 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.SystemClock;
 
+import java.util.List;
+
 /**
  * Omoda C5 EV battery for {@link BydBatteryPatch}'s C5 branch (not in upstream; added 2026-12-13).
  * <p>
@@ -18,12 +20,14 @@ import android.os.SystemClock;
 final class C5BatterySource implements BydBatterySource {
     // shortcut: provisional C5 EV values (61.05 kWh as C5 App's TripStore; mass, powers and road load from the spec
     // sheet and plain physics, not measured); calibrate against real trips before trusting the arrival percentage.
-    static final int CAPACITY_WH = 61050, MASS_KG = 1785, PEAK_MOTOR_POWER_W = 150000, MAX_CHARGING_RATE_W = 80000;
+    static final int CAPACITY_WH = 61050, MASS_KG = 1785, PEAK_MOTOR_POWER_W = 150000, MAX_CHARGING_RATE_W = 110000;
     static final float ROLLING_N = 180f, LINEAR_N = 0f, DRAG_N = 0.47f;
+    // 110 kW with the generic shape gives the maker's 28 min for 30-80%; not measured on this car.
+    static final BydDcCurve.Plan DC_PLAN = new BydDcCurve.Plan(MAX_CHARGING_RATE_W, BydDcCurve.Plan.SET, null);
     /** Also in the manifest's queries element (BydBatteryPatch.kt), or Android 11 hides the provider. */
     static final String AUTHORITY = "app.ojapp.battery";
     private static final String OWNER = "app.ojapp";
-    private static final String SOC = "content://" + AUTHORITY + "/soc";
+    private static final String SOC = "content://" + AUTHORITY + "/soc", SPEED = "content://" + AUTHORITY + "/speed";
     /** A reading older than this is no reading (the model's own stale limit). */
     private static final long FRESH_MS = 30000;
 
@@ -52,6 +56,22 @@ final class C5BatterySource implements BydBatterySource {
     @Override
     public boolean ready() {
         return context != null;
+    }
+
+    static List<byte[]> dcCurves() {
+        return BydDcCurve.curves(BydDcCurve.GENERIC, DC_PLAN, CAPACITY_WH, true);
+    }
+
+    /** The dashboard speed (km/h) C5 App holds during a trip; NaN without one, or from an older C5 App. */
+    static double speedKmh(Context context) {
+        try (Cursor cursor = context.getContentResolver().query(Uri.parse(SPEED), null, null, null, null)) {
+            int column = cursor == null || !cursor.moveToFirst() ? -1 : cursor.getColumnIndex("kmh");
+            return column < 0 || cursor.isNull(column) ? Double.NaN : plausibleKmh(cursor.getDouble(column));
+        }
+    }
+
+    static double plausibleKmh(double kmh) {
+        return kmh >= 0 && kmh <= 400 ? kmh : Double.NaN;
     }
 
     /** The reading, or null when C5 App has none, it is outside 0–100 or it is old: never a guessed percent. */

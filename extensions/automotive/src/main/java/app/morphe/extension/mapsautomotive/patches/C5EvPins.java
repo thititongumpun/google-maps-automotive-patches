@@ -1,6 +1,8 @@
 package app.morphe.extension.mapsautomotive.patches;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -10,19 +12,23 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Locale;
 
 /**
  * Omoda C5: charging stations from C5 App drawn over the map as brand-coloured badges (not in upstream; 2026-12-13).
  * <p>
  * C5 App answers content://app.ojapp.battery/ev with its own station list (lat, lon, label, color, dc), empty while its
  * charging-station switch is off, so that switch is the show / hide control. The badges are plain views drawn directly
- * above the map view and placed with Maps' own camera projection; touches pass through to the map.
+ * above the map view and placed with Maps' own camera projection. A tap on one asks Maps for the route there; every other
+ * touch goes on to the map.
  * shortcut: the camera class and its projection methods are named as in Maps 26.10.120003.E (the only version this
  * bundle supports); on any other shape nothing is drawn. Move to fingerprints when a second Maps version is supported.
  * The list is TomTom's stations around the car (C5 App, nearest first); at most MAX_DRAWN badges are drawn at once and
@@ -32,6 +38,7 @@ import java.util.ArrayList;
 public final class C5EvPins {
     private static final String TAG = "MorpheC5Ev";
     private static final Uri EV = Uri.parse("content://" + C5BatterySource.AUTHORITY + "/ev");
+    private static final String MAPS_ACTIVITY = "com.google.android.maps.MapsActivity";
     private static final long REFRESH_MS = 30000;
     private static final int MAX_PINS = 5000, MAX_DRAWN = 60;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -60,7 +67,7 @@ public final class C5EvPins {
             ViewGroup parent = (ViewGroup) map.getParent();
             View old = parent.findViewWithTag(TAG);
             if (old != null) parent.removeView(old);
-            Pins v = new Pins(map.getContext(), cam);
+            Pins v = new Pins(map.getContext(), cam, map);
             v.setTag(TAG);
             // Directly above the map, so Maps' own cards and sheets stay on top of the badges.
             parent.addView(v, parent.indexOfChild(map) + 1, map.getLayoutParams());
@@ -77,6 +84,23 @@ public final class C5EvPins {
         boolean dc;
         Object point;
         float w;
+        /** Where it was last drawn: the badge and its dot. */
+        float left, top, right, bottom;
+
+        /** The badge at this point among the first [count] drawn, or null. */
+        static Pin hit(Pin[] shown, int count, float x, float y) {
+            for (int i = 0; i < count; i++) {
+                Pin p = shown[i];
+                if (x >= p.left && x <= p.right && y >= p.top && y <= p.bottom) return p;
+            }
+            return null;
+        }
+
+        static String link(Pin p) {
+            return String.format(Locale.ROOT, "google.navigation:q=%.6f,%.6f&mode=d", p.lat, p.lon);
+        }
+
+        static double sum(ArrayList<Pin> l) { double t = 0; for (Pin p : l) t += p.lat * 3 + p.lon + p.text.hashCode(); return t; }
     }
 
     static final class Pins extends View implements Runnable {
@@ -91,11 +115,19 @@ public final class C5EvPins {
         private Object lastCamera;
         private Pin[] drawn;
         private final float[] px = new float[MAX_DRAWN], py = new float[MAX_DRAWN];
+        private final Pin[] shown = new Pin[MAX_DRAWN];
+        private int shownCount;
+        private final View map;
+        private final int slop;
+        private Pin pressed;
+        private float downX, downY;
         private int draws;
         private boolean broken;
 
-        Pins(Context c, Object cam) {
+        Pins(Context c, Object cam, View map) {
             super(c);
+            this.map = map;
+            slop = ViewConfiguration.get(c).getScaledTouchSlop();
             this.cam = cam;
             dp = c.getResources().getDisplayMetrics().density;
             edge.setStyle(Paint.Style.STROKE);
@@ -103,6 +135,46 @@ public final class C5EvPins {
             ink.setTextSize(17 * dp);
             ink.setTypeface(Typeface.DEFAULT_BOLD);
             ink.setTextAlign(Paint.Align.CENTER);
+        }
+
+        /** A touch that begins on a badge comes here, and all of it goes on to the map, except the end of a tap. */
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            int action = e.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                pressed = broken || pins.length == 0 ? null : Pin.hit(shown, shownCount, e.getX(), e.getY());
+                if (pressed == null) return false;
+                downX = e.getX();
+                downY = e.getY();
+            } else if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_CANCEL
+                    || Math.hypot(e.getX() - downX, e.getY() - downY) > slop
+                    || e.getEventTime() - e.getDownTime() >= ViewConfiguration.getLongPressTimeout()) {
+                pressed = null;
+            }
+            if (action != MotionEvent.ACTION_UP || pressed == null) {
+                map.dispatchTouchEvent(e);
+                return true;
+            }
+            Pin tapped = pressed;
+            pressed = null;
+            MotionEvent cancel = MotionEvent.obtain(e);
+            cancel.setAction(MotionEvent.ACTION_CANCEL); // or Maps would also open what lies under the badge
+            map.dispatchTouchEvent(cancel);
+            cancel.recycle();
+            navigate(tapped);
+            return true;
+        }
+
+        private void navigate(Pin p) {
+            try {
+                Context context = getContext();
+                Activity activity = UiDensityPatch.findActivity(context);
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(Pin.link(p))).setClassName(context.getPackageName(), MAPS_ACTIVITY);
+                if (activity == null) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                (activity != null ? activity : context).startActivity(intent);
+                Log.i(TAG, "badge tapped, route requested");
+            } catch (Throwable t) {
+                Log.w(TAG, "badge tapped, Maps not reached: " + t);
+            }
         }
 
         @Override protected void onAttachedToWindow() {
@@ -147,15 +219,13 @@ public final class C5EvPins {
             Pin[] old = pins;
             // Same list as before (the order may differ after the car moved): keep it, with its cached map points. Only the
             // order-free sum decides: C5 App's TomTom list keeps its size (100) and often its nearest station when it moves.
-            if (out.size() == old.length && sum(out) == sumOld) return;
-            sumOld = sum(out);
+            if (out.size() == old.length && Pin.sum(out) == sumOld) return;
+            sumOld = Pin.sum(out);
             Log.i(TAG, "stations " + out.size());
             pins = out.toArray(new Pin[0]);
         }
 
         private double sumOld;
-
-        private static double sum(ArrayList<Pin> l) { double t = 0; for (Pin p : l) t += p.lat * 3 + p.lon + p.text.length(); return t; }
 
         /** Each frame: redraw only when the camera or the list changed. */
         @Override public void run() {
@@ -186,6 +256,7 @@ public final class C5EvPins {
         @Override protected void onDraw(Canvas canvas) {
             Pin[] now = pins;
             drawn = now;
+            shownCount = 0;
             if (broken || now.length == 0) return;
             try {
                 if (toScreen == null) {
@@ -210,7 +281,10 @@ public final class C5EvPins {
                     boolean clash = false; // the list comes nearest first, so the nearer station keeps its place
                     for (int i = 0; i < n && !clash; i++) clash = Math.abs(px[i] - sx) < p.w * 0.8f && Math.abs(py[i] - sy) < h;
                     if (clash) continue;
+                    p.left = sx - p.w / 2; p.top = sy - lift - h; p.right = sx + p.w / 2; p.bottom = sy + 5 * dp;
+                    shown[n] = p;
                     px[n] = sx; py[n++] = sy;
+                    shownCount = n;
                     box.set(sx - p.w / 2, sy - lift - h, sx + p.w / 2, sy - lift);
                     // DC filled in the brand colour, AC white with the brand colour as edge and text.
                     fill.setColor(p.dc ? p.color : 0xffffffff);

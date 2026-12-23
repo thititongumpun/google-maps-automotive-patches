@@ -54,7 +54,7 @@ public class C5AdditionsTest {
         java.util.Locale before = java.util.Locale.getDefault();
         try {
             java.util.Locale.setDefault(java.util.Locale.GERMANY);
-            assertEquals("google.navigation:q=13.750000,100.500000&mode=d", C5EvPins.Pin.link(pin("EA", 0, 0, 1, 1)));
+            assertEquals("https://www.google.com/maps/dir/?api=1&destination=13.750000,100.500000&travelmode=driving&dir_action=navigate", C5EvPins.Pin.link(pin("EA", 0, 0, 1, 1)));
         } finally {
             java.util.Locale.setDefault(before);
         }

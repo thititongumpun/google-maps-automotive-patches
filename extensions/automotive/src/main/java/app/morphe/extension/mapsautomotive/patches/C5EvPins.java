@@ -96,8 +96,9 @@ public final class C5EvPins {
             return null;
         }
 
+        /** Not google.navigation:q= (or ll=): Maps turned that point into the middle of its subdistrict, 850 m away by road. */
         static String link(Pin p) {
-            return String.format(Locale.ROOT, "google.navigation:q=%.6f,%.6f&mode=d", p.lat, p.lon);
+            return String.format(Locale.ROOT, "https://www.google.com/maps/dir/?api=1&destination=%.6f,%.6f&travelmode=driving&dir_action=navigate", p.lat, p.lon);
         }
 
         static double sum(ArrayList<Pin> l) { double t = 0; for (Pin p : l) t += p.lat * 3 + p.lon + p.text.hashCode(); return t; }

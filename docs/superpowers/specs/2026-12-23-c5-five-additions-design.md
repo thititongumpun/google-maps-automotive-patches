@@ -11,7 +11,8 @@ Order and limits are those listed to the owner. Repos: this one (0.2.5-c5.2) and
    pill shows it beside the battery. No reading = battery alone. Only the pill uses it: not dead reckoning, not the floating window.
 4. **Free chargers.** C5 App adds `free/total` to the label of up to the 3 nearest DC stations that have an availability id at TomTom (`PTT 120 2/4`; 2 of 15 had one in a Bangkok check). At most one request
    each 2 minutes, a figure is refreshed after 5 minutes and dropped after 10. The Worker's shared cap (300 a day) stays.
-5. **Tap a badge to navigate.** A tap sends Maps' own `google.navigation:` link, as the Home / Work shortcuts do. Drags, pinches and
+5. **Tap a badge to navigate.** A tap sends a Maps directions URL with `dir_action=navigate`. `google.navigation:q=` sent the car to the middle of the
+   subdistrict instead of the station (Windows emulator, 2026-12-23). Drags, pinches and
    long presses that begin on a badge still reach the map.
 
 Old and new versions of the two apps keep working together. Approaches rejected: scaling the energy model now (upstream measured

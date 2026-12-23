@@ -1,10 +1,10 @@
 # C5 branch of Google Maps Automotive patches
 
-Fork of [fangkampanat/google-maps-automotive-patches](https://github.com/fangkampanat/google-maps-automotive-patches) at **v0.2.4** (this release: [**v0.2.4-c5.3**](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.4-c5.3)) for one car head unit
+Fork of [fangkampanat/google-maps-automotive-patches](https://github.com/fangkampanat/google-maps-automotive-patches) at **v0.2.5** (this release: [**v0.2.5-c5.1**](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.5-c5.1)) for one car head unit
 (Omoda C5, Desay SV, Android 11, arm64, MicroG RE `app.revanced.android.gms`).
 
-Changes from upstream v0.2.4:
-- Car battery comes from the C5 App content provider (`app.ojapp`) instead of BYD's; on the C5 nothing is written to the Google account.
+Changes from upstream v0.2.5:
+- Car battery comes from the C5 App content provider (`app.ojapp`) instead of BYD's, with the outside temperature and the kilometres per 1% from C5 App's own trips when it sends them; on the C5 nothing is written to the Google account.
 - Distance unit is kilometres when the car is not a BYD (the C5 reports a unit Maps reads as miles).
 - The guided destination and route line are broadcast to C5 App (`app.ojapp.MAPS_GUIDE`), for the instrument-cluster map.
 - The cluster navigation state Maps builds for the car (next steps, distances, lanes) is built without the `CAR_NAVIGATION_MANAGER` permission and broadcast to C5 App; nothing is sent to the car.

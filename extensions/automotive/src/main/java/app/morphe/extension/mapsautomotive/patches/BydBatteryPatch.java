@@ -235,6 +235,8 @@ public final class BydBatteryPatch {
     private static volatile boolean active;
     /** The Omoda C5 branch ({@link C5BatterySource}): the same hooks, none of the BYD tables, learning, logs or uploads. */
     private static volatile boolean c5;
+    /** C5 App's km per 1% of the last reading, NaN while it has too few trips. */
+    private static volatile double c5KmPerPercent = Double.NaN;
     private static volatile byte[] energyModel;
     // What a published energyModel is ("adjusted;factor=…;aux_w=…", MODEL_TABLE or MODEL_FALLBACK), set with it under
     // MODEL_LOCK; and what the model Maps last read was ("none" before a read), for Battery on the phone.
@@ -450,7 +452,8 @@ public final class BydBatteryPatch {
     // Worker thread only. No BYD capacity inference, tables, calibration, trip log or adb: energy is capacity x SOC.
     private static void pollC5() {
         try {
-            BydEnergyReader.Sample sample = reader.read();
+            C5BatterySource source = (C5BatterySource) reader;
+            BydEnergyReader.Sample sample = source.read();
             if (sample != null) {
                 int capacityWh = C5BatterySource.CAPACITY_WH;
                 int current = (int) Math.round(capacityWh * sample.soc / 100);
@@ -465,6 +468,8 @@ public final class BydBatteryPatch {
                 sampleSoc = sample.soc;
                 sampleEnergyWh = current;
                 sampleCapacityWh = capacityWh;
+                sampleOutsideC = source.outsideC;
+                c5KmPerPercent = source.kmPerPercent;
                 // The time of the reading itself, so a source that hands out an old value cannot keep the model alive.
                 lastSampleAt = sample.elapsed;
                 lastSoc = sample.soc;
@@ -2173,9 +2178,10 @@ public final class BydBatteryPatch {
      * {@link #MIN_KM_LEVELS}; else its energy per percent (its percents once {@link #MIN_LEVELS}; below 90% else the
      * reading's own average) over the speed bands' measured consumption, or the learned one after {@link #MIN_KM_WINDOWS}
      * windows. Without a value for 90% and below: NaN (learning); without one above 90%: the value below alone. The
-     * learner's starting value alone gave 4.5 where one car did 3.2.
+     * learner's starting value alone gave 4.5 where one car did 3.2. On the C5: C5 App's own value from its trips.
      */
     static double kmPerPercent(double soc, int energyWh, BydVehicleModel.Status model) {
+        if (c5) return c5KmPerPercent;
         BydSpeedBands.LevelStatus[] levels = BydSpeedBands.levelStatus();
         double consumption = BydSpeedBands.speedConsumption();
         if (!(consumption > 0) && model.windows >= MIN_KM_WINDOWS) consumption = model.consumption;

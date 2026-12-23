@@ -10,7 +10,8 @@ import android.os.SystemClock;
  * Omoda C5 EV battery for {@link BydBatteryPatch}'s C5 branch (not in upstream; added 2026-12-13).
  * <p>
  * The reading comes from C5 App (package app.ojapp), which reads the car on the head unit and answers
- * content://app.ojapp.battery/soc with one row: soc (percent) and elapsed (elapsedRealtime of its car read).
+ * content://app.ojapp.battery/soc with one row: soc (percent) and elapsed (elapsedRealtime of its car read), and from
+ * December 2026 outside_c (°C) and km_per_pct (km per 1% over its trips), both empty when unknown.
  * shortcut: that read is the car service's last value, so the age check catches a dead or hung C5 App, not a car
  * that stopped reporting; upgrade when the car's own event time is known.
  */
@@ -22,11 +23,15 @@ final class C5BatterySource implements BydBatterySource {
     /** Also in the manifest's queries element (BydBatteryPatch.kt), or Android 11 hides the provider. */
     static final String AUTHORITY = "app.ojapp.battery";
     private static final String OWNER = "app.ojapp";
-    private static final Uri SOC = Uri.parse("content://" + AUTHORITY + "/soc");
+    private static final String SOC = "content://" + AUTHORITY + "/soc";
     /** A reading older than this is no reading (the model's own stale limit). */
     private static final long FRESH_MS = 30000;
 
     private Context context;
+    /** From the last reading, for the dialog and the report only: whole °C, or UNAVAILABLE. */
+    int outsideC = BydOutsideTemperature.UNAVAILABLE;
+    /** Km driven per 1% of the battery, from C5 App's trips; NaN while it has too few. */
+    double kmPerPercent = Double.NaN;
 
     /** Whether the C5 branch starts in this process: C5 App is installed and it, not another app, owns the authority. */
     static boolean wanted(Context context) {
@@ -54,10 +59,11 @@ final class C5BatterySource implements BydBatterySource {
     public BydEnergyReader.Sample read() {
         double soc;
         long elapsed;
-        try (Cursor cursor = context.getContentResolver().query(SOC, null, null, null, null)) {
+        try (Cursor cursor = context.getContentResolver().query(Uri.parse(SOC), null, null, null, null)) {
             if (cursor == null || !cursor.moveToFirst()) return null;
             soc = cursor.getDouble(cursor.getColumnIndexOrThrow("soc"));
             elapsed = cursor.getLong(cursor.getColumnIndexOrThrow("elapsed"));
+            readExtras(cursor);
         }
         long age = SystemClock.elapsedRealtime() - elapsed;
         if (!(soc >= 0 && soc <= 100) || age < 0 || age > FRESH_MS) return null;
@@ -69,5 +75,17 @@ final class C5BatterySource implements BydBatterySource {
         sample.raw = -1;
         sample.telemetryStatus = "source=c5_app";
         return sample;
+    }
+
+    /** The columns C5 App added later: one that is missing, empty (reads as 0) or out of range is unknown. */
+    void readExtras(Cursor row) {
+        double outside = optional(row, "outside_c"), km = optional(row, "km_per_pct");
+        outsideC = outside >= -40 && outside <= 70 ? (int) Math.round(outside) : BydOutsideTemperature.UNAVAILABLE;
+        kmPerPercent = km >= 0.5 && km <= 20 ? km : Double.NaN;
+    }
+
+    private static double optional(Cursor row, String column) {
+        int index = row.getColumnIndex(column);
+        return index >= 0 && !row.isNull(index) ? row.getDouble(index) : Double.NaN;
     }
 }

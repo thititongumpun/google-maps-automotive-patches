@@ -17,6 +17,11 @@ public class C5RangeTest {
         }
     }
 
+    @Test public void milesWhenMapsShowsMiles() {
+        BydSpeedRange range = new BydSpeedRange(true); // 50 to 70 mph: 50 mph is 80.5 km/h, about 304 km
+        assertEquals(189, range.distance(42735, range.c5WhKm(0)));
+    }
+
     @Test public void reserveUsesFullCapacityAndStopsAtDisplayedTarget() {
         int capacity = C5BatterySource.CAPACITY_WH;
         assertEquals(48840, BydSpeedRange.availableWh(48840, capacity, 80, 0));

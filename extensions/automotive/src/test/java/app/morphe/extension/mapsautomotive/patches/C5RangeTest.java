@@ -10,9 +10,10 @@ public class C5RangeTest {
         assertEquals(42735, wh);
         int[] expectedKm = {306, 272, 241, 214, 190};
         assertEquals(expectedKm.length, BydSpeedRange.COLUMNS);
+        BydSpeedRange range = new BydSpeedRange(false);
         for (int i = 0; i < expectedKm.length; i++) {
-            assertEquals(80 + i * 10, BydSpeedRange.speed(i));
-            assertEquals(expectedKm[i], BydSpeedRange.kilometres(wh, BydSpeedRange.c5WhKm(i)));
+            assertEquals(80 + i * 10, BydSpeedRange.speed(i, false), 0);
+            assertEquals(expectedKm[i], range.distance(wh, range.c5WhKm(i)));
         }
     }
 

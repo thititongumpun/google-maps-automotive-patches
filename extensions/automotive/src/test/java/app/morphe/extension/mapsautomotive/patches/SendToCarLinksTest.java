@@ -22,6 +22,32 @@ public class SendToCarLinksTest {
                 SendToCarLinks.tripUrl(PLACE, "FIRST_SHOW_ACTIVITY_IN_FOREGROUND"));
     }
 
+    /** Google writes the ftid words without leading zeros, so about one place in 16 has a shorter second word. */
+    @Test public void aShorterPlaceNumberIsStillThatPlace() {
+        String exact = "https://www.google.com/maps/dir/?api=1&destination=Cafe&destination_place_id=ChIJF_Nfdl6b4jAR9D13vwX5KQ0&travelmode=driving";
+        String link = "https://maps.google.com/?q=Cafe&ftid=0x30e29b5e765ff317:0x";
+        assertEquals(exact, SendToCarLinks.tripUrl(link + "d29f905bf773df4&entry=gps", "NOTIFICATION_TAP"));
+        assertEquals(exact, SendToCarLinks.tripUrl(link + "0d29f905bf773df4&entry=gps", "NOTIFICATION_TAP"));
+        assertEquals(link + "0", SendToCarLinks.tripUrl(link + "0", "NOTIFICATION_TAP"));
+    }
+
+    @Test public void languageAndRegionDoNotStopTheConversion() {
+        assertEquals("https://www.google.com/maps/dir/?api=1&destination=14.5,101.4&travelmode=driving",
+                SendToCarLinks.tripUrl("https://maps.google.com/?q=14.5,101.4&hl=th&gl=th&coh=1&entry=gps", "NOTIFICATION_TAP"));
+    }
+
+    @Test public void theLogNamesTheOutcomeAndNeverThePlace() {
+        assertEquals("C5 sent trip: exact point", log(PIN));
+        assertEquals("C5 sent trip: exact place", log(PLACE));
+        assertEquals("C5 sent trip: left to Maps, params q,ftid,entry,shh,g_st,waypoints", log(PLACE + "&waypoints=15,102"));
+        assertEquals("C5 sent trip: left to Maps, params ?", log("https://www.google.com/maps/place/Home/data=1?14.5,101.4"));
+        assertEquals("C5 sent trip: left to Maps, params none", log("https://www.google.com/maps/place/Home/@14.5,101.4"));
+    }
+
+    private static String log(String url) {
+        return SendToCarLinks.tripLog(url, SendToCarLinks.tripUrl(url, "NOTIFICATION_TAP"));
+    }
+
     @Test public void ordinaryLinksStaySearches() {
         assertEquals(PLACE, SendToCarLinks.tripUrl(PLACE, null));
         assertEquals(PIN, SendToCarLinks.tripUrl(PIN, null));

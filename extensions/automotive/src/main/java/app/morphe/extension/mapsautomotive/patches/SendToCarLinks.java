@@ -57,12 +57,12 @@ public final class SendToCarLinks {
     private static final String TAG = "MorpheSendToCar";
     private static final String SHORT_LINK_HOST = "maps.app.goo.gl";
     // Only single destinations. Leave links with stops or other routing options to Maps.
-    private static final String SHARE_METADATA = "(?:&(?:entry|shh|lucs|g_ep|skid|g_st)=[^&#]*)*+";
+    private static final String SHARE_METADATA = "(?:&(?:entry|shh|lucs|g_ep|skid|g_st|hl|gl|coh)=[^&#]*)*+";
     private static final Pattern SENT_PIN = Pattern.compile(
             "https://maps\\.google\\.com/?\\?q=(-?\\d{1,2}(?:\\.\\d+)?)(?:,|%2[Cc])(-?\\d{1,3}(?:\\.\\d+)?)"
                     + SHARE_METADATA);
     private static final Pattern SENT_PLACE = Pattern.compile(
-            "https://maps\\.google\\.com/?\\?q=([^&#]+)&ftid=0x([\\da-fA-F]{16})(?::|%3[Aa])0x([\\da-fA-F]{16})"
+            "https://maps\\.google\\.com/?\\?q=([^&#]+)&ftid=0x([\\da-fA-F]{16})(?::|%3[Aa])0x0*([1-9a-fA-F][\\da-fA-F]{0,15})"
                     + SHARE_METADATA);
     private static final String ORIGINAL_PACKAGE = "com.google.android.apps.maps";
     private static final int TIMEOUT_MS = 6000;
@@ -223,7 +223,9 @@ public final class SendToCarLinks {
         }
         try {
             ReportLog.i(TAG, "short link expanded (" + result.detail + "), opening it in Maps");
-            target.morpheOpenMapsLink(intent, referrer, tripUrl(result.url, type));
+            String opened = tripUrl(result.url, type);
+            if (sentTrip) ReportLog.i(TAG, tripLog(result.url, opened));
+            target.morpheOpenMapsLink(intent, referrer, opened);
         } catch (Throwable error) {
             ReportLog.w(TAG, "Maps did not open the expanded link", error);
             if (sentTrip) SendToCarStatus.recordTrip(Utils.getContext(), type, SendToCarStatus.MAPS_FAILED);
@@ -296,6 +298,18 @@ public final class SendToCarLinks {
         String lat = pin.group(1), lon = pin.group(2);
         if (Math.abs(Double.parseDouble(lat)) > 90 || Math.abs(Double.parseDouble(lon)) > 180) return url;
         return directions + lat + "," + lon + "&travelmode=driving";
+    }
+
+    /** C5 App copies this line to the car log, so only parameter names: no place, coordinates or IDs. Plain Java. */
+    static String tripLog(String url, String opened) {
+        if (!opened.equals(url)) return "C5 sent trip: exact " + (opened.contains("&destination_place_id=") ? "place" : "point");
+        int query = url.indexOf('?');
+        StringBuilder names = new StringBuilder();
+        for (String part : query < 0 ? new String[0] : url.substring(query + 1).split("&")) {
+            String name = part.replaceFirst("=.*", "");
+            names.append(names.length() == 0 ? "" : ",").append(name.matches("[a-z_]{1,12}") ? name : "?");
+        }
+        return "C5 sent trip: left to Maps, params " + (names.length() == 0 ? "none" : names);
     }
 
     static boolean isShortLink(Uri uri) {

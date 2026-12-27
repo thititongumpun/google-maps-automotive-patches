@@ -12,8 +12,11 @@ import android.widget.Toast;
 import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -22,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import app.morphe.extension.shared.Utils;
@@ -52,6 +56,14 @@ import app.morphe.extension.shared.Utils;
 public final class SendToCarLinks {
     private static final String TAG = "MorpheSendToCar";
     private static final String SHORT_LINK_HOST = "maps.app.goo.gl";
+    // Only single destinations. Leave links with stops or other routing options to Maps.
+    private static final String SHARE_METADATA = "(?:&(?:entry|shh|lucs|g_ep|skid|g_st)=[^&#]*)*+";
+    private static final Pattern SENT_PIN = Pattern.compile(
+            "https://maps\\.google\\.com/?\\?q=(-?\\d{1,2}(?:\\.\\d+)?)(?:,|%2[Cc])(-?\\d{1,3}(?:\\.\\d+)?)"
+                    + SHARE_METADATA);
+    private static final Pattern SENT_PLACE = Pattern.compile(
+            "https://maps\\.google\\.com/?\\?q=([^&#]+)&ftid=0x([\\da-fA-F]{16})(?::|%3[Aa])0x([\\da-fA-F]{16})"
+                    + SHARE_METADATA);
     private static final String ORIGINAL_PACKAGE = "com.google.android.apps.maps";
     private static final int TIMEOUT_MS = 6000;
     // A link sent from the phone a moment ago can answer 404 for a few seconds, and a cold start right after the
@@ -211,7 +223,7 @@ public final class SendToCarLinks {
         }
         try {
             ReportLog.i(TAG, "short link expanded (" + result.detail + "), opening it in Maps");
-            target.morpheOpenMapsLink(intent, referrer, result.url);
+            target.morpheOpenMapsLink(intent, referrer, tripUrl(result.url, type));
         } catch (Throwable error) {
             ReportLog.w(TAG, "Maps did not open the expanded link", error);
             if (sentTrip) SendToCarStatus.recordTrip(Utils.getContext(), type, SendToCarStatus.MAPS_FAILED);
@@ -263,6 +275,27 @@ public final class SendToCarLinks {
     /** The "expanding" line's end: " (send to car, TYPE)" for a sent trip, else nothing. Plain Java. */
     static String sendToCarSuffix(boolean sentTrip, String value) {
         return sentTrip ? " (send to car, " + intentType(value) + ")" : "";
+    }
+
+    /** Maps Automotive can resolve a search to a locality. Preview the destination without auto-starting guidance. */
+    static String tripUrl(String url, String type) {
+        if (type == null || "NONE".equals(type) || "other".equals(type)) return url;
+        String directions = "https://www.google.com/maps/dir/?api=1&destination=";
+        Matcher place = SENT_PLACE.matcher(url);
+        if (place.matches()) {
+            // A ChIJ place ID wraps the two ftid words as little-endian fixed64 protobuf fields.
+            byte[] id = ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN)
+                    .put((byte) 0x0a).put((byte) 0x12)
+                    .put((byte) 0x09).putLong(Long.parseUnsignedLong(place.group(2), 16))
+                    .put((byte) 0x11).putLong(Long.parseUnsignedLong(place.group(3), 16)).array();
+            return directions + place.group(1) + "&destination_place_id="
+                    + Base64.getUrlEncoder().withoutPadding().encodeToString(id) + "&travelmode=driving";
+        }
+        Matcher pin = SENT_PIN.matcher(url);
+        if (!pin.matches()) return url;
+        String lat = pin.group(1), lon = pin.group(2);
+        if (Math.abs(Double.parseDouble(lat)) > 90 || Math.abs(Double.parseDouble(lon)) > 180) return url;
+        return directions + lat + "," + lon + "&travelmode=driving";
     }
 
     static boolean isShortLink(Uri uri) {

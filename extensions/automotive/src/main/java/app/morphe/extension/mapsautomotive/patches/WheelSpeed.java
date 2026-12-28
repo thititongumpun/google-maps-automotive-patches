@@ -212,6 +212,12 @@ public final class WheelSpeed {
                 : " (the car's speed now: " + kmh + " km/h, " + (ok ? "matches GPS" : "checking against GPS") + ")";
     }
 
+    /** The speed (m/s, negative in R) that reached Maps within the last second, else NaN (StuckPosition). */
+    static float freshSpeed(long now) {
+        long at = postedAtMs;
+        return running() && at != 0 && now - at <= 1000 ? lastPosted : Float.NaN;
+    }
+
     /** Injection point: right before Maps' location pipeline deletes its inertial monitor (the pipeline's stop). */
     public static void stop() {
         try {

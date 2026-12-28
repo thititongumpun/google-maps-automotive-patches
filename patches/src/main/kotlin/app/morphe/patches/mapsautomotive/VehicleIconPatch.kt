@@ -31,7 +31,7 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import java.util.logging.Logger
 
-// Vehicle icon: Google's 3D car, SUV or truck on the map instead of the arrow. Class names are those of 26.11.300005.E.
+// Vehicle icon: a 3D car on the map instead of the arrow, Google's or one of the project's server. Class names are those of 26.11.300005.E.
 // The displayer (hxv, "NavatarDisplayer" in Maps' dump) starts with every car map. When Google's switch is on it reads the
 // icon's name, color and version from Maps' store (mjp) for the current travel mode, loads the model and puts it on the
 // map. This build has no screen that fills the store, and one of the store's two forms cannot even be written.
@@ -58,7 +58,6 @@ private const val DISPLAYER_DUMP = "NavatarDisplayer:"
 /** The map's marker while a model shows. */
 private const val MODEL_MARKER = "NAVIGATION_CUSTOM_3D_CHEVRON"
 private const val STRING = "Ljava/lang/String;"
-private const val INTEGER = "Ljava/lang/Integer;"
 private const val ENUM = "Ljava/lang/Enum;"
 private const val OBJECT = "Ljava/lang/Object;"
 private const val FILE = "Ljava/io/File;"
@@ -69,7 +68,7 @@ private val vehicleIconLogger = Logger.getLogger("app.morphe.patches.mapsautomot
 @Suppress("unused")
 val vehicleIconPatch = bytecodePatch(
     name = "Vehicle icon",
-    description = "Adds a Vehicle icon row to Settings: Google's 3D car, SUV or truck on the map instead of the arrow. " +
+    description = "Adds a Vehicle icon row to Settings: Google's 3D car, SUV or truck, or a BYD Dolphin, on the map instead of the arrow. " +
         "The arrow stays until you choose one, and whenever Maps can't show the icon.",
     default = true,
 ) {
@@ -152,7 +151,8 @@ private class IconDisplayer(
 private fun IconDisplayer.lookup(): Int {
     val code = start.iconCode()
     return code.indices.singleOrNull {
-        code[it].opcode == Opcode.INVOKE_INTERFACE && code[it].iconCall()?.returnType == INTEGER && code[it].iconCall()?.takes() == listOf(STRING, "I")
+        // 26.10 returns an Optional of the number, 26.11 the number.
+        code[it].opcode == Opcode.INVOKE_INTERFACE && code[it].iconCall()?.takes() == listOf(STRING, "I")
     } ?: noIcon("expected one lookup by name and version in $start")
 }
 

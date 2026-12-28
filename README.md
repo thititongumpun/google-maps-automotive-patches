@@ -1,7 +1,9 @@
 # C5 branch of Google Maps Automotive patches
 
 Fork of [fangkampanat/google-maps-automotive-patches](https://github.com/fangkampanat/google-maps-automotive-patches) at **v0.2.5** (this release: [**v0.2.5-c5.2**](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.5-c5.2)) for one car head unit
-(Omoda C5, Desay SV, Android 11, arm64, MicroG RE `app.revanced.android.gms`).
+(Omoda C5, Desay SV, Android 11, arm64). From 0.2.5-c5.5 Maps needs Morphe MicroG 8.0.1 (`app.morphe.android.gms`); up to c5.4 it needed MicroG RE 7.x (`app.revanced.android.gms`).
+
+Taken from upstream 0.3.0 for Maps 26.10.120003.E: MicroG 8, Stuck position, Even map motion with the lighter floating window, Vehicle icon (Google's three cars), the pill in a 40% split pane. Not taken: Charging networks and station details (its screens are not in 26.10), Maps 26.11, BYD-only parts.
 
 Changes from upstream v0.2.5:
 - Car battery comes from the C5 App content provider (`app.ojapp`) instead of BYD's, with the outside temperature and the kilometres per 1% from C5 App's own trips when it sends them; on the C5 nothing is written to the Google account.

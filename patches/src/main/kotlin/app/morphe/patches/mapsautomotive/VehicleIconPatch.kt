@@ -49,6 +49,9 @@ import java.util.logging.Logger
 // - keeps the model still. Google's poses (standing, driving, turning) are animations of one second: the body goes up and
 //   down without end and Maps draws the map again for it, also when parked. Without the clock that Maps gives a new model,
 //   it shows the first picture of each pose, with the front wheels turned in a turn;
+// - keeps Maps' legacy map renderer while an icon is chosen. Google's server can switch Maps to the shared renderer (GeoXP),
+//   whose queue for the map's thread is an empty method: Maps reads the FBX model and never puts it on the map. The one
+//   switch goes through VehicleIcon.sharedMap, and what Maps tells the server about it through VehicleIcon.sharedRequest;
 // - adds the "Vehicle icon" row to Maps' Settings.
 // Required: a missing anchor, an ambiguity or an unknown layout fails the patch.
 
@@ -57,6 +60,11 @@ private const val ICON_CONTROLLER = "Lapp/morphe/extension/mapsautomotive/patche
 private const val DISPLAYER_DUMP = "NavatarDisplayer:"
 /** The map's marker while a model shows. */
 private const val MODEL_MARKER = "NAVIGATION_CUSTOM_3D_CHEVRON"
+/** In Maps' dump: which renderer draws, asked right before. */
+private val RENDERERS = setOf("Shared Renderer", "Legacy Renderer")
+private const val SHARED_RENDERER_FLAG = "ENABLE_GEOXP_MAPCORE"
+/** The app's name in the request for the map's resources. */
+private const val REQUEST_APP = "GMMEmbedded"
 private const val STRING = "Ljava/lang/String;"
 private const val ENUM = "Ljava/lang/Enum;"
 private const val OBJECT = "Ljava/lang/Object;"
@@ -77,6 +85,8 @@ val vehicleIconPatch = bytecodePatch(
 
     execute {
         requireExtensionMethod(VEHICLE_ICON, "flag", listOf("Z"), "Z")
+        requireExtensionMethod(VEHICLE_ICON, "sharedMap", listOf("Z"), "Z")
+        requireExtensionMethod(VEHICLE_ICON, "sharedRequest", listOf("Z"), "Z")
         requireExtensionMethod(VEHICLE_ICON, "started", listOf(ICON_CONTROLLER), "V")
         requireExtensionMethod(VEHICLE_ICON, "stopped", listOf(ICON_CONTROLLER), "V")
         requireExtensionMethod(VEHICLE_ICON, "file", listOf(STRING, STRING, FILE), "Z")
@@ -96,6 +106,7 @@ val vehicleIconPatch = bytecodePatch(
         val newForm = newFormWrite(store)
         val loader = iconLoader(displayer)
         val clock = iconClock(loader)
+        val renderer = iconRenderer()
 
         passFlagReads("Vehicle icon", mapOf(displayer.switch to "$VEHICLE_ICON->flag"))
         mutableClassDefBy(store.old).methods.apply {
@@ -106,6 +117,7 @@ val vehicleIconPatch = bytecodePatch(
         addController(displayer, store)
         hookLoader(loader)
         mutableMethodOf(clock.method).replaceInstruction(clock.index, "nop")
+        keepLegacyRenderer(renderer)
         IncludedFeatures.features += "vehicle_icon"
         IncludedFeatures.settingsRows += VEHICLE_ICON
         vehicleIconLogger.info(
@@ -113,7 +125,8 @@ val vehicleIconPatch = bytecodePatch(
                 "(${store.old.type}, ${store.new.type}), travel mode ${store.mode}, loader ${loader.download}, " +
                 "failure ${loader.failure} at ${loader.failureAt}, model ${loader.read} at ${loader.readFailureAt}, " +
                 "used by ${loader.use} at ${loader.useAt}, shown ${loader.shown} case ${loader.shownCase}, " +
-                "clock of ${clock.model} given in ${clock.method} at ${clock.index}",
+                "clock of ${clock.model} given in ${clock.method} at ${clock.index}, " +
+                "renderer ${renderer.answer} at ${renderer.answerAt}, told in ${renderer.request} at ${renderer.requestAt}",
         )
     }
 }
@@ -612,6 +625,70 @@ private fun BytecodePatchContext.iconClock(loader: IconLoader): IconClock {
     val (method, index) = calls.singleOrNull() ?: noIcon("expected one call of $set, found $calls")
     if (method.iconCode()[index].opcode != Opcode.INVOKE_INTERFACE) noIcon("unexpected call of $set in $method at $index")
     return IconClock(model.type, method, index)
+}
+
+/** [answer] returns whether the shared renderer draws, at [answerAt]; [request] reads it for the server, at [requestAt]. */
+private class IconRenderer(val answer: Method, val answerAt: Int, val request: Method, val requestAt: List<Int>)
+
+private fun BytecodePatchContext.iconRenderer(): IconRenderer {
+    val dumps = mutableListOf<Method>()
+    val flags = mutableListOf<FieldReference>()
+    classDefForEach { classDef ->
+        if (classDef.type.startsWith("Lapp/morphe/extension/")) return@classDefForEach
+        classDef.methods.forEach { method ->
+            val code = method.iconCode()
+            if (code.mapNotNull { it.iconText() }.containsAll(RENDERERS)) dumps += method
+            val name = if (method.name == "<clinit>") code.indexOfFirst { it.iconText() == SHARED_RENDERER_FLAG } else -1
+            if (name >= 0) code.drop(name).firstOrNull { it.opcode == Opcode.SPUT_OBJECT }?.iconField()?.let(flags::add)
+        }
+    }
+    val dump = dumps.singleOrNull() ?: noIcon("expected one dump of the renderer, found $dumps")
+    val dumped = dump.iconCode()
+    val ask = dumped.take(dumped.indexOfFirst { it.iconText() in RENDERERS }).lastOrNull { it.iconCall() != null }?.iconCall()
+        ?.takeIf { it.returnType == "Z" && it.parameterTypes.isEmpty() } ?: noIcon("$dump does not ask for the renderer")
+    val answer = classDefBy(ask.definingClass).methods.singleOrNull { it.name == ask.name && it.returnType == "Z" && it.parameterTypes.isEmpty() }
+        ?: noIcon("${ask.definingClass} lacks ${ask.name}")
+    val answerAt = answer.iconCode().indices.singleOrNull { answer.iconCode()[it].opcode == Opcode.RETURN } ?: noIcon("expected one return in $answer")
+
+    // Maps keeps the server's switches as flags for its next start: "constant of the flag, switch". That tells the switch.
+    val constant = flags.singleOrNull()?.iconKey() ?: noIcon("expected one flag $SHARED_RENDERER_FLAG, found $flags")
+    val switches = mutableSetOf<String>()
+    classDefForEach { classDef ->
+        classDef.methods.forEach { method ->
+            val code = method.iconCode()
+            code.indices.filter { code[it].opcode == Opcode.SGET_OBJECT && code[it].iconField()?.iconKey() == constant }.forEach { at ->
+                code.drop(at + 1).take(2).firstOrNull { it.opcode == Opcode.IGET_BOOLEAN }?.iconField()?.let { switches += it.iconKey() }
+            }
+        }
+    }
+    val switch = switches.singleOrNull() ?: noIcon("expected one switch of $SHARED_RENDERER_FLAG, found $switches")
+    val requests = mutableListOf<Method>()
+    classDefForEach { classDef ->
+        classDef.methods.filterTo(requests) { method ->
+            method.iconCode().let { code -> code.any { it.iconText() == REQUEST_APP } && code.any { it.iconField()?.iconKey() == switch } }
+        }
+    }
+    val request = requests.singleOrNull() ?: noIcon("expected one request with $switch, found $requests")
+    val code = request.iconCode()
+    val requestAt = code.indices.filter { code[it].opcode == Opcode.IGET_BOOLEAN && code[it].iconField()?.iconKey() == switch }
+    val targets = jumpTargets(request, code)
+    if (requestAt.isEmpty() || requestAt.any { it + 1 in targets }) noIcon("unexpected reads of $switch in $request at $requestAt")
+    return IconRenderer(answer, answerAt, request, requestAt)
+}
+
+private fun BytecodePatchContext.keepLegacyRenderer(renderer: IconRenderer) {
+    mutableMethodOf(renderer.answer).apply {
+        val value = getInstruction<OneRegisterInstruction>(renderer.answerAt).registerA
+        // In place of the return, so that the jumps to it come here too.
+        replaceInstruction(renderer.answerAt, "invoke-static/range { v$value .. v$value }, $VEHICLE_ICON->sharedMap(Z)Z")
+        addInstructions(renderer.answerAt + 1, "move-result v$value\nreturn v$value")
+    }
+    mutableMethodOf(renderer.request).apply {
+        renderer.requestAt.sortedDescending().forEach { index ->
+            val value = getInstruction<TwoRegisterInstruction>(index).registerA
+            addInstructions(index + 1, "invoke-static/range { v$value .. v$value }, $VEHICLE_ICON->sharedRequest(Z)Z\nmove-result v$value")
+        }
+    }
 }
 
 /** The handlers of [type] in [method], as indices in [code]. */

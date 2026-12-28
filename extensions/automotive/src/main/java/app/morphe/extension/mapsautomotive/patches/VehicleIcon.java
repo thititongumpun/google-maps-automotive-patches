@@ -37,6 +37,10 @@ import app.morphe.extension.shared.Utils;
  * was used since Maps started, Google's switch keeps its value and Maps runs as without the patch. With an icon chosen the
  * switch is off until its model is there, then on. After a change back to the arrow it stays on until Maps restarts, so
  * that Maps itself takes the icon off the map.
+ * <p>
+ * Maps has two map renderers, and Google's server picks one. Google's models (FBX) show only on the legacy one: the shared
+ * one reads the model, then drops the step that puts it on the map, without an error. So Maps keeps the legacy one while an
+ * icon is chosen. Maps builds the whole map for one renderer, so this is decided once per process.
  */
 @SuppressWarnings("unused")
 public final class VehicleIcon {
@@ -114,6 +118,10 @@ public final class VehicleIcon {
     private static volatile Boolean mapsFlag;
     /** Whether Maps was let to show an icon in this process. */
     private static volatile boolean used;
+    /** Whether an icon needs the legacy renderer in this process, null before Maps asks for the first time. */
+    private static volatile Boolean legacyMap;
+    /** Google's own choice of the shared renderer, null before Maps asks. */
+    private static volatile Boolean mapsShared;
     /** Why Maps gave up since the last start of a map: loading the list or the model, and making the model from the file. */
     private static volatile String loadError, readError;
     /** Whether Maps made the last model, null before the first one since the last choice. */
@@ -133,7 +141,7 @@ public final class VehicleIcon {
             Context context = Utils.getContext();
             if (!choice(context).icon.isEmpty()) {
                 // Maps would load a list of its own and keep it until it restarts.
-                if (!VehicleModels.ready(context)) return false;
+                if (!VehicleModels.ready(context) || needsRestart()) return false;
                 used = true;
             }
             return maps || used;
@@ -141,6 +149,43 @@ public final class VehicleIcon {
             ReportLog.w(TAG, "choice not read, Google's switch is kept", error);
             return maps;
         }
+    }
+
+    /** Injection point: whether Maps draws the map with its shared renderer, [maps] is Google's choice. */
+    public static boolean sharedMap(boolean maps) {
+        boolean legacy = legacyMap();
+        if (mapsShared == null) {
+            mapsShared = maps;
+            if (maps && legacy) ReportLog.i(TAG, "the map keeps the legacy renderer for the icon");
+        }
+        return maps && !legacy;
+    }
+
+    /** Injection point: Maps tells Google's server whether it draws with the shared renderer, [maps] is Google's choice. */
+    public static boolean sharedRequest(boolean maps) {
+        return maps && !legacyMap();
+    }
+
+    private static boolean legacyMap() {
+        Boolean legacy = legacyMap;
+        if (legacy != null) return legacy;
+        synchronized (VehicleIcon.class) {
+            if (legacyMap == null) {
+                boolean now = false;
+                try {
+                    now = wanted(Utils.getContext());
+                } catch (Throwable error) {
+                    ReportLog.w(TAG, "choice not read, Google's renderer is kept", error);
+                }
+                legacyMap = now;
+            }
+            return legacyMap;
+        }
+    }
+
+    /** This process draws with the shared renderer, which shows no icon. */
+    private static boolean needsRestart() {
+        return Boolean.TRUE.equals(mapsShared) && Boolean.FALSE.equals(legacyMap);
     }
 
     /** Injection point: Maps is about to read its store and show the icon, when a map starts or on {@link #refresh}. */
@@ -404,6 +449,22 @@ public final class VehicleIcon {
             subtitle[0] = now;
         }
         ReportBuilder.saveSnapshot(activity.getApplicationContext(), true);
+        if (wanted(activity) && needsRestart()) askRestart(activity, choice);
+    }
+
+    private static void askRestart(Activity activity, Choice choice) {
+        boolean thai = UiDensityPatch.isThai(activity);
+        new M3.Builder(activity)
+                .setTitle(getSettingsTitle(activity))
+                .setMessage(thai
+                        ? "Maps ต้องเริ่มใหม่ก่อนจึงจะแสดง" + choice.label(true) + " การนำทางที่กำลังทำงานจะหยุด"
+                        : "Maps has to restart to show " + choice.label(false) + ". Active navigation stops.")
+                .setPositiveButton(thai ? "เริ่มใหม่" : "Restart", (dialog, which) -> {
+                    ReportLog.i(TAG, "restarting for the vehicle icon");
+                    Utils.restartApp(activity);
+                })
+                .setNegativeButton(thai ? "ไว้ทีหลัง" : "Later", null)
+                .show();
     }
 
     // The subtitle in the row of [title]: "Car" or "Arrow" alone could be another row's text.
@@ -441,6 +502,8 @@ public final class VehicleIcon {
                 .put("chosen", name(choice(context).icon))
                 .put("maps_flag", mapsFlag != null ? mapsFlag : JSONObject.NULL)
                 .put("used", used)
+                .put("maps_shared_renderer", mapsShared != null ? mapsShared : JSONObject.NULL)
+                .put("legacy_renderer_kept", legacyMap != null ? legacyMap : JSONObject.NULL)
                 .put("step", step(context, maps.length() > 0, shown))
                 .put("load_error", loadError != null ? loadError : JSONObject.NULL)
                 .put("read_error", readError != null ? readError : JSONObject.NULL)
@@ -455,6 +518,7 @@ public final class VehicleIcon {
         if (!wanted(context)) return "arrow";
         if (!VehicleModels.ready(context)) return VehicleModels.unusable() ? "the file can't be used" : "waiting for the file";
         if (!map) return "no map runs";
+        if (needsRestart()) return "Maps has to restart: the shared renderer shows no icon";
         // The marker changes only after Maps has the model.
         if (shown) return "model on the map";
         if (loadError != null) return "Maps did not load the files";

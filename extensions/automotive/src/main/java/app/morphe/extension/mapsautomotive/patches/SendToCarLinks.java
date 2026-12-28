@@ -282,7 +282,7 @@ public final class SendToCarLinks {
         return sentTrip ? " (send to car, " + intentType(value) + ")" : "";
     }
 
-    /** Maps Automotive can resolve a search to a locality. Previews the exact destination; SendToCarStart starts it. */
+    /** Maps Automotive can resolve a search to a locality. Opens the exact destination; SendToCarStart's timer on it is untested. */
     static String tripUrl(String url, String type) {
         if (type == null || "NONE".equals(type) || "other".equals(type)) return url;
         String directions = "https://www.google.com/maps/dir/?api=1&destination=";

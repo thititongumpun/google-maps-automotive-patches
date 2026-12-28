@@ -127,6 +127,15 @@ final class BydSpeedRange {
         return auxW >= 0 ? p.withScales(1, 1, 1, 1, auxW) : p.totalWh;
     }
 
+    // Level road at constant speed. Phase 1 assumptions until C5 trip data is available.
+    double c5WhKm(int column) {
+        double kmh = speed(column, miles), ms = kmh / 3.6;
+        double forceN = C5BatterySource.ROLLING_N + C5BatterySource.LINEAR_N * ms + C5BatterySource.DRAG_N * ms * ms;
+        double efficiency = 0.90, auxiliaryWatts = 1000;
+        // One newton over one kilometre is 1/3.6 Wh. Accessories draw directly from the battery.
+        return forceN / (3.6 * efficiency) + auxiliaryWatts / kmh;
+    }
+
     /** The distance [energyWh] gives in whole km, or miles; -1 without a plausible rate. */
     int distance(int energyWh, double whKm) {
         if (energyWh < 0 || !(whKm >= 30 && whKm <= 600)) return -1;

@@ -1,6 +1,7 @@
 import com.android.build.api.dsl.ApplicationExtension
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(libs.morphe.extensions.library)
     implementation(project(":extensions:shared:library"))
     compileOnly(libs.annotation)

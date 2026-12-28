@@ -1,3 +1,30 @@
+# C5 branch of Google Maps Automotive patches
+
+Fork of [fangkampanat/google-maps-automotive-patches](https://github.com/fangkampanat/google-maps-automotive-patches) at **v0.3.1**, Maps **26.11.300005.E** (local build `0.3.1-c5.1`, not released, not yet run in a car) for one car head unit
+(Omoda C5, Desay SV, Android 11, arm64, Morphe MicroG 8 `app.morphe.android.gms`).
+
+Changes from upstream v0.3.1:
+- Car battery comes from the C5 App content provider (`app.ojapp`) instead of BYD's, with the outside temperature and the kilometres per 1% from C5 App's own trips when it sends them; on the C5 nothing is written to the Google account.
+- Distance unit is kilometres when the car is not a BYD (the C5 reports a unit Maps reads as miles).
+- The guided destination and route line are broadcast to C5 App (`app.ojapp.MAPS_GUIDE`), for the instrument-cluster map.
+- The cluster navigation state Maps builds for the car (next steps, distances, lanes) is built without the `CAR_NAVIGATION_MANAGER` permission and broadcast to C5 App; nothing is sent to the car.
+- Guidance without ducking: a switch in Settings (off by default) that keeps the music at its volume while Maps speaks a direction. Not yet tested in the car: without the request the head unit may also keep its navigation sound channel closed, so check that directions are heard before relying on it.
+- Tunnel arrow also counts the speed Maps gets from the head unit's own `android.car` (a BYD has none). It counts only while it matches GPS (about 15 s above 20 km/h first). The text in the Position and arrow row shows it. Not yet confirmed that the C5 sends it.
+- Charging-station badges drawn over the map, coloured by operator (own colours and short names, no logos). The station list comes from C5 App (`content://app.ojapp.battery/ev`, TomTom's stations around the car, fetched by C5 App); no station data is in this repository. Shown while C5 App's charging-station switch is on. Needs an account signed in to MicroG-RE: signed out, Google refuses Maps' requests, so the map stays grey and no badge shows.
+- Free chargers on those badges (`PTT 120 2/4` = 2 of 4 DC plugs free), for the three nearest DC stations that report it; most stations report nothing. C5 App asks at most once in 2 minutes. Not yet tested in the car.
+- A tap on a badge asks Maps for the route there; drags, pinches and long presses that start on a badge go to Maps as before (a long press opens Maps' own page for that point). Maps shows the route and starts by itself after a few seconds; during guidance it adds the station as the next stop the same way and keeps the destination. Maps may show the name of a neighbouring place, and warn that it is closed. Tested on the emulator, not yet in the car.
+- The car's speed beside the battery on the map, from C5 App (`content://app.ojapp.battery/speed`) while it records a trip. Only shown; Maps' own position does not use it. Not yet tested in the car.
+- DC charging curves for the C5 in Maps' energy model: upstream's generic shape with a 110 kW peak, which gives the maker's 28 minutes for 30-80%. Not measured on this car.
+
+In Car battery, Range by speed estimates kilometres at 80–120 km/h from a C5 App reading up to 30 seconds old. Choose 0, 5, 10, 15 or 20% to keep. This only changes the table. Maps routing and arrival settings stay unchanged.
+
+The C5 estimate assumes a level road, steady speed, 61.05 kWh capacity, 90% drivetrain efficiency and 1 kW for A/C and accessories. These values come from the spec sheet and plain physics and were not fitted to the car. Checked against car logs from November and December 2026: over ten stretches averaging 79–115 km/h (67 km in total), the formula gave about 4% more energy use than the battery percentage showed. Single stretches ranged from 12% too low to 27% too high, and one more was left out because its battery reading barely moved. The logs hold about one reading a minute, so this is a rough check. Mixed driving with stops used about 15% more than the steady-speed formula. Wind, hills, temperature and battery wear can reduce actual range.
+
+Build: `sh gradlew buildAndroid` (Java 21, Android SDK, `GITHUB_ACTOR` / `GITHUB_TOKEN` with `read:packages`). Output `patches/build/libs/patches-<version>.mpp`.
+Upstream is the `main` branch of this fork. GPL-3: keep `LICENSE` and `NOTICE`. Supply your own Maps APK; none is distributed here.
+
+---
+
 # Google Maps Automotive for MicroG on BYD cars
 
 Google Maps Automotive on a BYD DiLink 3 head unit (Android 10) with [Morphe MicroG 8.0.1](https://github.com/MorpheApp/MicroG-RE/releases/tag/8.0.1). The patched app, **Maps**, installs alongside phone Google Maps. This repository publishes `.mpp` bundles only; bring your own original APK.
@@ -126,6 +153,7 @@ Eligible versions: 26.11.300005.E.
 | Floating Maps window | Shows the next turn, the map and the arrival time in a small window at the bottom right during guidance, when the camera, another app or Home covers Maps. Tap the window to open Maps; drag it to move it, or drag its top-left corner to resize it. On BYD it shows only in D; after P, R or N it comes back after 30 s in D. It needs "Display over other apps"; its Settings row opens that page, turns the window on or off, keeps it off Home and sets its size and opacity. |  |
 | Google Maps Automotive for MicroG | Runs Google Maps for Android Automotive on Android 10 with Morphe MicroG 8.0.1, named "Maps" unless the App name option says otherwise. Adds display size, language, driver side and day/night color settings, a problem report, an update check and a safe mode. The cluster map uses the main map's colors and satellite layer. | • App name |
 | Google account switch | Choose which Morphe MicroG account Maps uses, in a Google account row in Settings. Another app signed with your key, or adb, can switch it with the broadcast app.morphe.mapsautomotive.SWITCH_ACCOUNT or app.morphe.android.apps.maps.automotive.SWITCH_ACCOUNT sent to Maps' package. |  |
+| Guidance without ducking | Omoda C5 only: keeps the music at its volume while Maps speaks a direction. Off by default: turn it on in the Keep music volume during directions row in Settings. |  |
 | HUD and instrument cluster | For BYD cars with a head-up display or an instrument cluster that takes navigation from apps (known from a Sealion 7, not tested on one yet). During guidance: the next turn on the HUD, and BYD's turn card or Google's map on the cluster. Off by default: choose in the HUD and instrument cluster row in Settings, which other cars do not show. |  |
 | Home and Work shortcuts | Turns the third and fourth icons under the search box into Home and Work, but keeps a charging or gas station icon there. Tap Home or Work to start the route to the place saved in your Google account. |  |
 | Location in the background | On Android 10, keeps Maps' GPS working while another app covers Maps during guidance or with Maps in a launcher's frame, with a notification. A switch in the Position and arrow row in Settings. |  |

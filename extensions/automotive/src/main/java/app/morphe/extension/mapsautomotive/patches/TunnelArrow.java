@@ -92,7 +92,7 @@ public final class TunnelArrow {
             }
             if (recentFix && !noFix10s) lastGoodMs = now;
             long lastGood = lastGoodMs;
-            boolean fresh = fresh(now);
+            boolean fresh = WheelSpeed.fresh(now);
             boolean on = enabled();
             boolean want = on && override(recentFix, noFix10s, fresh, lastGood, now);
             boolean expired = on && (!recentFix || noFix10s) && fresh && lastGood > 0 && !want;
@@ -114,11 +114,6 @@ public final class TunnelArrow {
         } catch (Throwable error) {
             return noFix10s;
         }
-    }
-
-    private static boolean fresh(long now) {
-        long at = WheelSpeed.postedAtMs;
-        return WheelSpeed.running() && at > 0 && now - at <= FRESH_MS;
     }
 
     private static void outsideTick() {

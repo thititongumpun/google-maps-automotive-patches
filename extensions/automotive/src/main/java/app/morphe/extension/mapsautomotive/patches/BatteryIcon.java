@@ -469,7 +469,8 @@ public final class BatteryIcon {
             if (!SafeMode.on(host, SafeMode.BATTERY_ICON) || !MapChip.installed()) {
                 unavailable = (thai ? "ปิดชั่วคราว (เปิดคืนใน " : "Off for now (back on in ") + ReportPatch.reportPlace(host, thai) + ")";
             } else if (!BydBatteryPatch.reads()) {
-                unavailable = thai ? "ใช้ได้เมื่อแบตเตอรี่ BYD ทำงาน" : "Needs BYD battery running";
+                unavailable = !BydBatteryPatch.isByd() ? (thai ? "ใช้ได้เมื่อแบตเตอรี่รถทำงาน" : "Needs Car battery running")
+                        : thai ? "ใช้ได้เมื่อแบตเตอรี่ BYD ทำงาน" : "Needs BYD battery running";
             }
             mapRow.setEnabled(unavailable == null);
             mapToggle.setEnabled(unavailable == null);
@@ -478,7 +479,9 @@ public final class BatteryIcon {
             } else if (!on) {
                 mapStatus.setText(thai ? "ปิดอยู่" : "Off");
             } else {
-                mapStatus.setText(thai ? "ไม่มีความเร็วตอนเกียร์ P แตะเพื่อเปิดแบต BYD" : "No speed in P. Tap it for BYD battery.");
+                boolean byd = BydBatteryPatch.isByd();
+                mapStatus.setText(thai ? "ไม่มีความเร็วตอนเกียร์ P แตะเพื่อเปิดแบต" + (byd ? " BYD" : "รถ")
+                        : "No speed in P. Tap it for " + (byd ? "BYD battery." : "Car battery."));
             }
             // The corner only while the pill can show.
             placeRow.setVisibility(unavailable == null && on ? View.VISIBLE : View.GONE);

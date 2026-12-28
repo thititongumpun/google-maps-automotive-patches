@@ -236,6 +236,11 @@ public final class BydBatteryPatch {
     private static final int SEED_FILES = 8;
 
     private static volatile boolean active;
+    /** The Omoda C5 branch ({@link C5BatterySource}): the same hooks, none of the BYD tables, learning, logs or uploads. */
+    private static volatile boolean c5;
+    private static DcSent c5Dc;
+    /** C5 App's km per 1% of the last reading, NaN while it has too few trips. */
+    private static volatile double c5KmPerPercent = Double.NaN;
     private static volatile byte[] energyModel;
     // What a published energyModel is ("adjusted;factor=…;aux_w=…", MODEL_TABLE or MODEL_FALLBACK), set with it under
     // MODEL_LOCK; and what the model Maps last read was ("none" before a read), for Battery on the phone.
@@ -386,6 +391,12 @@ public final class BydBatteryPatch {
      */
     public static void attachBaseContext(Context base) {
         try {
+            if (!reads() && base != null && !isByd() && SafeMode.on(base, SafeMode.BYD_BATTERY)
+                    && base.getPackageName().equals(Application.getProcessName()) && C5BatterySource.wanted(base)
+                    && isEnabled(base)) {
+                startC5(base);
+                return;
+            }
             if (reads() || base == null || !SafeMode.on(base, SafeMode.BYD_BATTERY) || !isEnabled(base) || !isByd()) return;
             if (!base.getPackageName().equals(Application.getProcessName())) return;
             // DiLink 3: the BYD SDK. DiLink 5 has none: the TS car adapter. Neither: not started.
@@ -450,6 +461,81 @@ public final class BydBatteryPatch {
     /** Whether BYD battery reads the car in this process: for Maps ({@link #isActive}), or a hybrid's levels alone. */
     static boolean reads() {
         return active || BydHybrid.fromStart();
+    }
+
+    // C5: the listener is on from the start even with no reading yet, so a later reading reaches Maps in this process.
+    private static void startC5(Context base) {
+        context = base;
+        authority = base.getPackageName() + AUTHORITY_SUFFIX;
+        modelUri = new Uri.Builder().scheme("content").authority(authority).path(MODEL_PATH).build();
+        // State the shared dialog and report code reads; nothing of it goes into the C5 model.
+        BydVehicleModel.initialize(base, C5BatterySource.CAPACITY_WH, C5BatterySource.ROLLING_N, C5BatterySource.LINEAR_N,
+                C5BatterySource.DRAG_N);
+        BydSpeedBands.initialize(base);
+        BydStandingDrain.initialize(base);
+        savedGuided = "";
+        guided = BydForecast.Tracker.load(savedGuided);
+        reader = new C5BatterySource();
+        String source = reader.init(base);
+        startWorker();
+        // Built once: neither the capacity nor the peak changes. Any failure leaves the model as before, without curves.
+        try {
+            if (SafeMode.on(base, SafeMode.DC_CHARGING)) {
+                c5Dc = new DcSent(C5BatterySource.DC_PLAN, BydDcCurve.GENERIC, C5BatterySource.dcCurves());
+            }
+        } catch (RuntimeException error) {
+            ReportLog.w(TAG, "C5 charging curves not built: " + BydEnergyReader.describe(error));
+        }
+        c5 = true;
+        active = true;
+        worker.postDelayed(BydBatteryPatch::pollC5, START_DELAY_MS);
+        ReportLog.i(TAG, "C5 battery on (" + source + "): " + modelUri);
+    }
+
+    // Worker thread only. No BYD capacity inference, tables, calibration, trip log or adb: energy is capacity x SOC.
+    private static void pollC5() {
+        try {
+            C5BatterySource source = (C5BatterySource) reader;
+            BydEnergyReader.Sample sample = source.read();
+            if (sample != null) {
+                int capacityWh = C5BatterySource.CAPACITY_WH;
+                int current = (int) Math.round(capacityWh * sample.soc / 100);
+                byte[] encoded = encodeEnergyModel(current, capacityWh, C5BatterySource.MASS_KG,
+                        C5BatterySource.PEAK_MOTOR_POWER_W, C5BatterySource.MAX_CHARGING_RATE_W, C5BatterySource.ROLLING_N,
+                        C5BatterySource.LINEAR_N, C5BatterySource.DRAG_N, c5Dc);
+                boolean changed = energyModel == null || (int) sample.soc != (int) lastSoc;
+                synchronized (MODEL_LOCK) {
+                    energyModelKind = "c5";
+                    energyModel = encoded;
+                }
+                sampleSoc = sample.soc;
+                sampleEnergyWh = current;
+                sampleCapacityWh = capacityWh;
+                sampleOutsideC = source.outsideC;
+                c5KmPerPercent = source.kmPerPercent;
+                // The time of the reading itself, so a source that hands out an old value cannot keep the model alive.
+                lastSampleAt = sample.elapsed;
+                lastSoc = sample.soc;
+                failures = 0;
+                // Every reading, as upstream's publish: a new read restarts the model's age that Maps sends with each request.
+                notifyModelChanged();
+                if (changed) ReportLog.i(TAG, "C5 battery " + sample.soc + "% " + current + "/" + capacityWh + " Wh, " + sample.telemetryStatus);
+            }
+        } catch (Throwable error) {
+            if (failures++ % 30 == 0) ReportLog.w(TAG, "C5 read failed: " + BydEnergyReader.describe(error));
+        }
+        if (energyModel != null && SystemClock.elapsedRealtime() - lastSampleAt > FRESH_MS) {
+            energyModel = null;
+            lastSoc = Double.NaN;
+            notifyModelChanged();
+            ReportLog.i(TAG, "C5 battery reading is stale, energy model withdrawn");
+        }
+        worker.postDelayed(BydBatteryPatch::pollC5, POLL_MS);
+    }
+
+    /** Whether the Omoda C5 branch runs: BYD-only extras (battery on the phone, trip log, learning) stay off. */
+    static boolean isC5() {
+        return c5;
     }
 
     /** Whether BYD battery feeds Maps in this process (on in Settings, its switch on, a BYD car, the main process). */
@@ -572,6 +658,14 @@ public final class BydBatteryPatch {
     public static void captureForecast(byte[] proto) {
         try {
             if (!active || proto == null) return;
+            if (c5) {
+                // C5: the log line only (is there a forecast, what arrival); no BYD calibration or drive records.
+                String text = BydForecast.parse(proto).describe();
+                if (!text.equals(lastForecastText)) ReportLog.i(TAG, "C5 energy forecast: " + text);
+                lastForecastText = text;
+                lastForecastAt = SystemClock.elapsedRealtime();
+                return;
+            }
             BydForecast.Forecast forecast = BydForecast.parse(proto);
             long wall = System.currentTimeMillis(), now = SystemClock.elapsedRealtime();
             boolean fresh = lastSampleAt != 0 && now - lastSampleAt <= FRESH_MS;
@@ -638,7 +732,7 @@ public final class BydBatteryPatch {
         lastMapsReadAt = SystemClock.elapsedRealtime();
         mapsReadKind = kind;
         // Battery on the phone: a lower whole percent in Maps' model makes Maps upload it soon (never throws).
-        PhoneBattery.modelRead(sampleSoc);
+        if (!c5) PhoneBattery.modelRead(sampleSoc);
         return new ByteArrayInputStream(model);
     }
 
@@ -1683,12 +1777,19 @@ public final class BydBatteryPatch {
 
     /** The fallback model with this road load (the fallback calibration's curve times its factor). */
     private static byte[] encodeEnergyModel(int currentWh, int capacityWh, float a, float b, float c, DcSent dc) {
+        return encodeEnergyModel(currentWh, capacityWh, DEMO_MASS_KG, DEMO_PEAK_MOTOR_POWER_W,
+                dc != null ? dc.plan.peakW : DEMO_MAX_CHARGING_RATE_W, a, b, c, dc);
+    }
+
+    /** The fallback model for a car with these values (the Omoda C5 branch passes its own). */
+    static byte[] encodeEnergyModel(int currentWh, int capacityWh, int massKg, int peakMotorPowerW, int maxChargingRateW,
+            float a, float b, float c, DcSent dc) {
         ByteArrayOutputStream battery = new ByteArrayOutputStream();
-        writeMessage(battery, 2, energy(DEMO_MASS_KG));
+        writeMessage(battery, 2, energy(massKg));
         writeMessage(battery, 3, energy(currentWh));
         writeMessage(battery, 4, energy(capacityWh));
-        writeVarintField(battery, 9, DEMO_PEAK_MOTOR_POWER_W);
-        writeVarintField(battery, 10, dc != null ? dc.plan.peakW : DEMO_MAX_CHARGING_RATE_W);
+        writeVarintField(battery, 9, peakMotorPowerW);
+        writeVarintField(battery, 10, maxChargingRateW);
         ByteArrayOutputStream roadLoad = new ByteArrayOutputStream();
         writeMessage(roadLoad, 1, force(a));
         writeMessage(roadLoad, 2, force(b));
@@ -1770,7 +1871,7 @@ public final class BydBatteryPatch {
 
     /** From the card's Allow: the storage permission first where it works (DiLink 3), else the car's ADB. Main thread. */
     private static void requestTripLog(Activity activity) {
-        if (tripLogReading || !active) return;
+        if (tripLogReading || !active || c5) return;
         boolean storage = BydTripLogReader.storageRoute();
         if (storage && !BydTripLogReader.permitted(activity) && !tripLogPermissionAsked) {
             // Android's own dialog; the battery dialog reads the log once the answer is Allow.
@@ -2163,9 +2264,10 @@ public final class BydBatteryPatch {
      * {@link #MIN_KM_LEVELS}; else its energy per percent (its percents once {@link #MIN_LEVELS}; below 90% else the
      * reading's own average) over the speed bands' measured consumption, or the learned one after {@link #MIN_KM_WINDOWS}
      * windows. Without a value for 90% and below: NaN (learning); without one above 90%: the value below alone. The
-     * learner's starting value alone gave 4.5 where one car did 3.2.
+     * learner's starting value alone gave 4.5 where one car did 3.2. On the C5: C5 App's own value from its trips.
      */
     static double kmPerPercent(double soc, int energyWh, BydVehicleModel.Status model) {
+        if (c5) return c5KmPerPercent;
         BydSpeedBands.LevelStatus[] levels = BydSpeedBands.levelStatus();
         double consumption = BydSpeedBands.speedConsumption();
         if (!(consumption > 0) && model.windows >= MIN_KM_WINDOWS) consumption = model.consumption;
@@ -2226,6 +2328,8 @@ public final class BydBatteryPatch {
 
     /** Injection point: the row title. */
     public static String getSettingsTitle(Context context) {
+        // Not a BYD (the Omoda C5 branch): no brand in the name.
+        if (!isByd()) return UiDensityPatch.isThai(context) ? "แบตเตอรี่รถ" : "Car battery";
         return UiDensityPatch.isThai(context) ? "แบตเตอรี่ BYD" : "BYD battery";
     }
 
@@ -2241,6 +2345,7 @@ public final class BydBatteryPatch {
             if (untestedByd(context)) return thai ? "ปิด · ยังไม่ได้ทดสอบรุ่นนี้" : "Off · model not tested";
             return thai ? "ปิด" : "Off";
         }
+        if (!active && !isByd()) return thai ? "เปิด · ไม่พบ C5 App" : "On · C5 App not found";
         if (deniedNow) return thai ? "เปิด · ระบบรถไม่ให้อ่านแบต" : "On · the car refuses battery reads";
         if (BydHybrid.on()) return thai ? "เปิด · รถไฮบริด แสดงเฉพาะระดับ" : "On · hybrid, levels only";
         if (!active) return thai ? "เปิด · ไม่พบระบบรถ BYD" : "On · no BYD system found";
@@ -2326,7 +2431,7 @@ public final class BydBatteryPatch {
         private final Badge kmBadge, healthBadge, temperatureBadge, outsideBadge;
         private final LinearLayout badges, badgeRowTop, badgeRowBottom;
         private final LinearLayout range, rangeTable, loadChoices;
-        private static final int[] RANGE_TARGETS = {0, 5, 10, 20};
+        private final int[] rangeTargets = c5 ? new int[]{0, 5, 10, 15, 20} : new int[]{0, 5, 10, 20};
         private final TextView rangeToggle, rangeStart, rangeTarget, rangeNote, loadToggle;
         private final TextView[] distances = new TextView[BydSpeedRange.COLUMNS];
         private boolean rangeOpen, loadOpen, compact;
@@ -2497,7 +2602,7 @@ public final class BydBatteryPatch {
             SharedPreferences prefs = host.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
             rangeOpen = prefs.getBoolean(KEY_RANGE_OPEN, true);
             int savedTarget = prefs.getInt(KEY_RANGE_TARGET, 0);
-            for (int choice : RANGE_TARGETS) if (choice == savedTarget) targetPercent = choice;
+            for (int choice : rangeTargets) if (choice == savedTarget) targetPercent = choice;
             LinearLayout rangeHeader = horizontal();
             rangeToggle = disclosure(accent);
             rangeToggle.setText(thai ? "ระยะทางตามความเร็ว" : "Range by speed");
@@ -2869,7 +2974,8 @@ public final class BydBatteryPatch {
             setTemperatureBadge(fresh);
             layoutBadges();
 
-            boolean canEstimate = fresh && sampledAt > 0 && now - sampledAt <= FRESH_MS && file != null && smallBatteryWh <= 0;
+            boolean canEstimate = fresh && sampledAt > 0 && now >= sampledAt && now - sampledAt <= FRESH_MS
+                    && (c5 || file != null) && smallBatteryWh <= 0;
             show(range, canEstimate);
             if (canEstimate) updateRange(file, now);
             else dismissRangeMenu();
@@ -2932,7 +3038,7 @@ public final class BydBatteryPatch {
                 dcCaption.setText(BydDcCharging.caption(thai, sent != null ? sent.plan : null, dcNone));
             }
 
-            show(phone, true);
+            show(phone, !c5);
             boolean phoneOn = PhoneBattery.isOn(host);
             if (phoneToggle.isChecked() != phoneOn) phoneToggle.setChecked(phoneOn);
             phoneStatus.setText(PhoneBattery.status(host, thai));
@@ -3187,7 +3293,7 @@ public final class BydBatteryPatch {
             menu.addView(label);
             LinearLayout choices = horizontal();
             menu.addView(choices);
-            for (int target : RANGE_TARGETS) {
+            for (int target : rangeTargets) {
                 TextView choice = text(15, primary, true);
                 choice.setGravity(Gravity.CENTER);
                 choice.setMinHeight(px(48));
@@ -3286,6 +3392,15 @@ public final class BydBatteryPatch {
                         : (thai ? "แบตถึงระดับที่เลือกแล้ว" : "Battery has reached the selected level"));
                 return;
             }
+            if (c5) {
+                BydSpeedRange range = new BydSpeedRange(u.miles);
+                for (int i = 0; i < distances.length; i++) {
+                    showDistance(i, range.distance(availableWh, range.c5WhKm(i)), thai ? " จากแบบจำลอง C5" : " from the C5 model");
+                }
+                rangeNote.setText(thai ? "* ประมาณจากแบบจำลอง C5 บนทางราบ · แอร์และอุปกรณ์ไฟฟ้า 1 kW"
+                        : "* C5 estimate on level roads · A/C and accessories 1 kW");
+                return;
+            }
             // Reuse a recent read across dialog opens. The two-second refresh only reprices the current energy.
             if (rangeData == null || rangeData.file != file || rangeData.miles != u.miles || (displayedRange != rangeData
                     && rangeData.measured != null && now - rangeData.startedAt > RangeData.REUSE_MS)) {
@@ -3318,11 +3433,7 @@ public final class BydBatteryPatch {
                     if (model) modelCount++;
                     else tripCount++;
                 }
-                String value = distance < 0 ? "–" : String.valueOf(distance);
-                distances[i].setText(model && distance >= 0 ? value + "*" : value);
-                distances[i].setContentDescription(BydSpeedRange.shownSpeed(i, u.miles) + " " + u.speed + " "
-                        + (distance < 0 ? (thai ? "ไม่มีข้อมูล" : "unavailable") : value + " " + u.distance
-                        + (model ? (thai ? " จากแบบจำลอง BYD" : " from the BYD model") : "")));
+                showDistance(i, distance, model ? (thai ? " จากแบบจำลอง BYD" : " from the BYD model") : "");
             }
             if (tripCount == 0 && modelCount == 0) {
                 rangeNote.setText(thai ? "ยังไม่มีข้อมูลระยะทาง" : "Range unavailable");
@@ -3333,6 +3444,13 @@ public final class BydBatteryPatch {
             } else {
                 rangeNote.setText(thai ? "ประมาณจากทริปจริง · * จากแบบจำลอง BYD" : "Estimated from your trips · * BYD model");
             }
+        }
+
+        private void showDistance(int i, int distance, String source) {
+            String value = distance < 0 ? "–" : String.valueOf(distance);
+            distances[i].setText(!source.isEmpty() && distance >= 0 ? value + "*" : value);
+            distances[i].setContentDescription(BydSpeedRange.shownSpeed(i, u.miles) + " " + u.speed + " "
+                    + (distance < 0 ? (thai ? "ไม่มีข้อมูล" : "unavailable") : value + " " + u.distance + source));
         }
 
         private void selectLoad(int preset) {
@@ -4172,7 +4290,8 @@ public final class BydBatteryPatch {
      * reported working) with the BYD SDK and off on other BYD models, which are untested.
      */
     private static boolean isEnabled(Context context) {
-        boolean byDefault = isByd() && defaultOn(context);
+        // Not a BYD: on when C5 App is there to feed it (the Omoda C5 branch), so the switch shows what runs.
+        boolean byDefault = isByd() ? defaultOn(context) : C5BatterySource.wanted(context);
         try {
             return context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, byDefault);
         } catch (RuntimeException exception) {
@@ -4188,6 +4307,14 @@ public final class BydBatteryPatch {
         } catch (Throwable error) {
             return false;
         }
+    }
+
+    /**
+     * Injection point: the car's DISTANCE_DISPLAY_UNITS value on its way to Maps. C5 (not in upstream): a car that is
+     * not a BYD gets KILOMETER (0x23), because the Omoda C5 head unit made Maps show feet and miles in Thailand.
+     */
+    public static int distanceUnit(int unit) {
+        return isByd() ? unit : 0x23;
     }
 
     public static boolean isByd() {

@@ -148,6 +148,7 @@ public final class PhoneBattery {
      * True lets Maps add the battery percentage to its upload. Never throws.
      */
     public static boolean share(boolean original) {
+        if (BydBatteryPatch.isC5()) return false; // Omoda C5 branch: nothing goes to the Google account, whatever Maps answers
         if (original) return true;
         try {
             boolean active = BydBatteryPatch.isActive();
@@ -189,6 +190,7 @@ public final class PhoneBattery {
      * record without a model, as it does without the patch.
      */
     public static boolean modelPending(boolean original) {
+        if (BydBatteryPatch.isC5()) return false; // Omoda C5 branch: nothing goes to the Google account, whatever Maps answers
         if (original) return true;
         if (!modelCheck(true)) return false;
         throw new IllegalStateException("Energy model on the phone: Maps has no model yet, so its upload task retries");
@@ -199,6 +201,7 @@ public final class PhoneBattery {
      * (Maps' answer, false on DiLink). True lets Maps add it. Never throws.
      */
     public static boolean shareModel(boolean original) {
+        if (BydBatteryPatch.isC5()) return false; // Omoda C5 branch: nothing goes to the Google account, whatever Maps answers
         if (original) return true;
         return modelCheck(false);
     }
@@ -267,6 +270,8 @@ public final class PhoneBattery {
 
     /** The switch: the stored choice, on when none. Remembered for later reads. */
     static boolean isOn(Context context) {
+        // Omoda C5 branch: nothing about the battery goes to the Google account.
+        if (BydBatteryPatch.isC5()) return false;
         Boolean value = chosen;
         return value != null ? value : load(context);
     }

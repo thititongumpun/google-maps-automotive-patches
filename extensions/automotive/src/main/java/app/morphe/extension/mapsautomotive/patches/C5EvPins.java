@@ -42,26 +42,55 @@ public final class C5EvPins {
     private static final long REFRESH_MS = 30000;
     private static final int MAX_PINS = 5000, MAX_DRAWN = 60;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    /** Called at the end of the map camera's constructor. */
-    public static void camera(final Object cam) {
+    /** Called from the shared renderer's camera constructor; the camera holds its map view. */
+    public static void camera(Object cam) {
+        camera(cam, null);
+    }
+
+    /** Called from the legacy renderer's camera constructor (a vehicle icon is chosen): it knows only its map's context. */
+    public static void camera(final Object cam, final Context legacy) {
         try {
-            MAIN.post(new Runnable() { public void run() { attach(cam, 0); } });
+            MAIN.post(new Runnable() { public void run() { attach(cam, legacy, 0); } });
         } catch (Throwable t) {
             Log.w(TAG, "camera: " + t);
         }
     }
 
-    static void attach(final Object cam, final int tries) {
+    private static View heldBy(Object cam) throws IllegalAccessException {
+        for (Field f : cam.getClass().getDeclaredFields()) {
+            if (!View.class.isAssignableFrom(f.getType())) continue;
+            f.setAccessible(true);
+            return (View) f.get(cam);
+        }
+        return null;
+    }
+
+    /** The legacy renderer's map view (either kind implements wbr) under this view, or null. */
+    private static View legacyMap(View v, Class<?> kind) {
+        if (kind.isInstance(v)) return v;
+        if (!(v instanceof ViewGroup)) return null;
+        ViewGroup g = (ViewGroup) v;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View found = legacyMap(g.getChildAt(i), kind);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    static void attach(final Object cam, final Context legacy, final int tries) {
         try {
-            View map = null;
-            for (Field f : cam.getClass().getDeclaredFields()) {
-                if (!View.class.isAssignableFrom(f.getType())) continue;
-                f.setAccessible(true);
-                map = (View) f.get(cam);
+            View map;
+            if (legacy == null) {
+                map = heldBy(cam);
+                if (map == null) return;
+            } else {
+                Activity activity = UiDensityPatch.findActivity(legacy); // the centre and the cluster map each have their own
+                if (activity == null) { Log.w(TAG, "no activity for the map: " + legacy); return; }
+                map = legacyMap(activity.getWindow().getDecorView(), Class.forName("wbr", true, cam.getClass().getClassLoader()));
             }
-            if (map == null || !C5BatterySource.wanted(map.getContext())) return;
-            if (!map.isAttachedToWindow() || !(map.getParent() instanceof ViewGroup)) {
-                if (tries < 20) MAIN.postDelayed(new Runnable() { public void run() { attach(cam, tries + 1); } }, 1000);
+            if (map != null && !C5BatterySource.wanted(map.getContext())) return;
+            if (map == null || !map.isAttachedToWindow() || !(map.getParent() instanceof ViewGroup)) {
+                if (tries < 20) MAIN.postDelayed(new Runnable() { public void run() { attach(cam, legacy, tries + 1); } }, 1000);
                 return;
             }
             ViewGroup parent = (ViewGroup) map.getParent();
@@ -71,7 +100,7 @@ public final class C5EvPins {
             v.setTag(TAG);
             // Directly above the map, so Maps' own cards and sheets stay on top of the badges.
             parent.addView(v, parent.indexOfChild(map) + 1, map.getLayoutParams());
-            Log.i(TAG, "attached");
+            Log.i(TAG, legacy == null ? "attached" : "attached, legacy renderer");
         } catch (Throwable t) {
             Log.w(TAG, "attach: " + t);
         }

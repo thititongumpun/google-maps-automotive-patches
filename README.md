@@ -3,6 +3,9 @@
 Fork of [fangkampanat/google-maps-automotive-patches](https://github.com/fangkampanat/google-maps-automotive-patches) at **v0.3.1**, Maps **26.11.300005.E** (local build `0.3.1-c5.1`, not released, not yet run in a car) for one car head unit
 (Omoda C5, Desay SV, Android 11, arm64, Morphe MicroG 8 `app.morphe.android.gms`).
 
+On this Maps version the C5 changes ran on an Android 11 emulator without a Google account and with a stand-in for C5 App.
+A real route, spoken guidance, the guided destination and lanes for C5 App, and the distance unit still need a signed-in run or the car.
+
 Changes from upstream v0.3.1:
 - Car battery comes from the C5 App content provider (`app.ojapp`) instead of BYD's, with the outside temperature and the kilometres per 1% from C5 App's own trips when it sends them; on the C5 nothing is written to the Google account.
 - Distance unit is kilometres when the car is not a BYD (the C5 reports a unit Maps reads as miles).
@@ -135,7 +138,7 @@ Reports leave out your location, e-mail, VIN and push tokens, and are deleted af
 ## Patches list
 
 <!-- PATCHES_START -->
-[v0.3.1](https://github.com/fangkampanat/google-maps-automotive-patches/releases/tag/v0.3.1) · 27 patches
+v0.3.1-c5.1 (local build) · 28 patches
 
 Eligible versions: 26.11.300005.E.
 

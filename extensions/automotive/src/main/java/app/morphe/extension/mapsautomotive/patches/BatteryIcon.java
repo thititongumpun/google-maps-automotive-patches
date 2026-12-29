@@ -133,6 +133,7 @@ public final class BatteryIcon {
     /** Injection point: start of MapsActivity's onCreate; the speed and battery on the map follow Maps' screens from then. */
     public static void install(Activity activity) {
         MapChip.install(activity);
+        MusicCard.install(activity); // Omoda C5: its own card, whatever the battery switch says
     }
 
     /** Whether the speed and battery on the map are switched on in the dialog (on by default; off when unreadable). */

@@ -65,9 +65,9 @@ final class MapChip {
     /** Maps' trip card during guidance, at the bottom beside the button column (300005.E). */
     private static final MapsBox TRIP_CARD = new MapsBox("status_card_view");
     /** The pill's bottom margin when Maps has no such ids: clears Maps' logo (80 px at 1.5 to 1.69 px per dp). */
-    private static final int FIXED_BOTTOM_DP = 56;
+    static final int FIXED_BOTTOM_DP = 56;
     /** boxTop's answers: no box shown at the pill's corner, or no such id in this Maps. */
-    private static final int NOT_THERE = -1, NO_ID = -2;
+    static final int NOT_THERE = -1, NO_ID = -2;
     private static final Runnable TICK = MapChip::tick;
 
     // Main thread.
@@ -131,7 +131,7 @@ final class MapChip {
         }
     }
 
-    private static boolean isMaps(Activity activity) {
+    static boolean isMaps(Activity activity) {
         return MAPS_ACTIVITY.equals(activity.getClass().getName());
     }
 
@@ -352,7 +352,7 @@ final class MapChip {
         }
     }
 
-    private static boolean night(Context context) {
+    static boolean night(Context context) {
         Boolean given = ColorScheme.givenNight();
         return given != null ? given : ColorScheme.nightColors(context);
     }
@@ -468,7 +468,7 @@ final class MapChip {
      * The top of the higher of Maps' boxes that show at the pill's corner, in [parent]'s coordinates ([where]: the
      * parent in the window); NOT_THERE when neither does, NO_ID when this Maps has neither id.
      */
-    private static int boxTop(Activity activity, View parent, int[] where, boolean right) {
+    static int boxTop(Activity activity, View parent, int[] where, boolean right) {
         int highest = NO_ID;
         for (MapsBox box : MAPS_BOXES) {
             int top = boxTop(box, activity, parent, where, right);

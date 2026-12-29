@@ -39,8 +39,13 @@ final class C5BatterySource implements BydBatterySource {
 
     /** Whether the C5 branch starts in this process: C5 App is installed and it, not another app, owns the authority. */
     static boolean wanted(Context context) {
+        return answers(context, AUTHORITY);
+    }
+
+    /** Whether C5 App, not another app, owns [authority]; false with a C5 App from before it. */
+    static boolean answers(Context context, String authority) {
         try {
-            ProviderInfo provider = context.getPackageManager().resolveContentProvider(AUTHORITY, 0);
+            ProviderInfo provider = context.getPackageManager().resolveContentProvider(authority, 0);
             return provider != null && OWNER.equals(provider.packageName);
         } catch (RuntimeException error) {
             return false;

@@ -2,7 +2,7 @@
 
 The `c5` branch targets **Maps Automotive 26.11.300005.E** (1068917791) on the Omoda C5 (Desay SV, Android 11, arm64) with Morphe MicroG 8.0.1. It builds on [fangkampanat v0.3.1](https://github.com/fangkampanat/google-maps-automotive-patches/releases/tag/v0.3.1).
 
-**0.3.1-c5.1 is a test build pending vehicle testing.** For Maps 26.10.120003.E, use the [v0.2.5-c5.5 release](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.5-c5.5).
+**0.3.1-c5.2 is a test build pending vehicle testing.** For Maps 26.10.120003.E, use the [v0.2.5-c5.5 release](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.5-c5.5).
 
 On an Android 11 emulator, the upgrade from 26.10 kept the same Android UID and first install time. Maps opened successfully on two cold starts. An earlier signed-in run with simulated GPS showed the map, route and EV badges, and delivered the destination to C5 App. Lane data, live vehicle readings and audible guidance still need verification on the car.
 
@@ -16,6 +16,7 @@ Changes from upstream v0.3.1:
 - Charging-station badges drawn over the map, coloured by operator (own colours and short names, no logos). The station list comes from C5 App (`content://app.ojapp.battery/ev`, TomTom's stations around the car, fetched by C5 App); no station data is in this repository. Shown while C5 App's charging-station switch is on. Needs an account signed in to MicroG-RE: signed out, Google refuses Maps' requests, so the map stays grey and no badge shows.
 - Free chargers on those badges (`PTT 120 2/4` = 2 of 4 DC plugs free), for the three nearest DC stations that report it; most stations report nothing. C5 App asks at most once in 2 minutes. Not yet tested in the car.
 - A tap on a badge asks Maps for the route there; drags, pinches and long presses that start on a badge go to Maps as before (a long press opens Maps' own page for that point). Maps shows the route and starts by itself after a few seconds; during guidance it adds the station as the next stop the same way and keeps the destination. Maps may show the name of a neighbouring place, and warn that it is closed. Tested on the emulator, not yet in the car.
+- A music card above the speed and battery on the centre map: cover, title, artist, time bar, previous, play or pause and next for the Spotify or YouTube Music session C5 App reports (`content://app.ojapp.music`, C5 App needs notification access). It folds to a small card and hides without a song. Needs the C5 App build that has this provider; with an older one there is no card. Not yet tested in the car.
 - The car's speed beside the battery on the map, from C5 App (`content://app.ojapp.battery/speed`) while it records a trip. Only shown; Maps' own position does not use it. Not yet tested in the car.
 - DC charging curves for the C5 in Maps' energy model: upstream's generic shape with a 110 kW peak, which gives the maker's 28 minutes for 30-80%. Not measured on this car.
 
@@ -138,7 +139,7 @@ Reports leave out your location, e-mail, VIN and push tokens, and are deleted af
 ## Patches list
 
 <!-- PATCHES_START -->
-v0.3.1-c5.1 (test build) · 28 patches
+v0.3.1-c5.2 (test build) · 28 patches
 
 Eligible versions: 26.11.300005.E.
 

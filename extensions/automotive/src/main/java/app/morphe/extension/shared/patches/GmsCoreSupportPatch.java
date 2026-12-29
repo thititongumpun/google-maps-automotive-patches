@@ -44,8 +44,6 @@ import app.morphe.extension.mapsautomotive.patches.MicroGNotice;
 import app.morphe.extension.mapsautomotive.patches.MicroGReminders;
 import app.morphe.extension.mapsautomotive.patches.UiDensityPatch;
 import app.morphe.extension.shared.Logger;
-import app.morphe.extension.shared.ResourceType;
-import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.requests.Requester;
 import app.morphe.extension.shared.requests.Route;
@@ -203,10 +201,7 @@ public class GmsCoreSupportPatch {
             // Verify the user has not included GmsCore for a root installation.
             // GmsCore Support changes the package name, but with a mounted installation
             // all manifest changes are ignored and the original package name is used.
-            // Must check both original package name and if resources load correctly
-            // to allow changing to original package name with YT Music.
-            if (isPackageNameOriginal(context) && ResourceUtils.getIdentifier(
-                    ResourceType.STRING, "gms_core_dialog_title") == 0) {
+            if (isPackageNameOriginal(context)) {
                 Logger.printInfo(() -> "App is mounted with root, but GmsCore patch was included");
                 // Cannot use localize text here, since the app will load resources
                 // from the unpatched app and all patch strings are missing.
@@ -375,7 +370,7 @@ public class GmsCoreSupportPatch {
             activity.startActivityForResult(intent, 0);
         } catch (RuntimeException ex) {
             // A head unit's settings may lack this screen (ActivityNotFoundException); the dialog also shows the ADB
-            // command. Reached on cars other than BYD, e.g. Android 9 units where Maps runs without car services.
+            // command. Reached on cars other than BYD.
             Logger.printInfo(() -> "battery optimization settings did not open", ex);
             Utils.showToastLong(text(activity, "ระบบนี้เปิดหน้าตั้งค่านี้ไม่ได้ ใช้คำสั่ง ADB แทน",
                     "This system can't open that setting. Use the ADB command instead."));

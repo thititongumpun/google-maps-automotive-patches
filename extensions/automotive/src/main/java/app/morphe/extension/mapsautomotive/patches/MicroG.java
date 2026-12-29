@@ -105,13 +105,13 @@ public final class MicroG {
     /** The README's steps for Morphe MicroG, in the same order. */
     static String missingText(String old, boolean byd, boolean thai) {
         String[] steps = thai ? new String[]{
-                "ติดตั้ง MicroG 8 จาก C5 Store (หรือ " + FILE + ")" + (old == null ? "" : " โดยยังไม่ต้องถอนตัวเดิม"),
+                "ติดตั้ง " + FILE + (old == null ? "" : " โดยยังไม่ต้องถอนตัวเดิม"),
                 byd ? "ปิด Morphe MicroG ใน BYD Disable Autostart" : null,
                 old == null ? "เปิด Morphe MicroG แล้วลงชื่อเข้าใช้"
                         : "เปิด Morphe MicroG หนึ่งครั้ง บัญชี Google จะถูกคัดลอกมาจากตัวเดิม",
                 "เปิด Maps อีกครั้ง",
         } : new String[]{
-                "Install MicroG 8 from C5 Store (or " + FILE + ")." + (old == null ? "" : " Don't uninstall the old one yet."),
+                "Install " + FILE + "." + (old == null ? "" : " Don't uninstall the old one yet."),
                 byd ? "Turn OFF Morphe MicroG in BYD Disable Autostart." : null,
                 old == null ? "Open Morphe MicroG and sign in."
                         : "Open Morphe MicroG once. It copies your Google account from the old one.",

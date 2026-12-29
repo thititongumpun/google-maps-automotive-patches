@@ -70,14 +70,19 @@ internal fun BytecodePatchContext.sendGuideNavState() {
         throw PatchException("No send check before \"$NAV_STATE_KEY\" in ${task.definingClass}->${task.name}")
     }
     val flag = (code[check + 1] as OneRegisterInstruction).registerA
-    // The permission check: the boolean call right after the permission name is loaded.
+    // The permission check: the (String)Z call at most two instructions after the permission name is loaded (26.11 copies
+    // the checker into a low register in between).
     val granted = oneMethodWith(NAV_PERMISSION)
     val grantedCode = granted.implementation!!.instructions.toList()
     val name = grantedCode.indexOfFirst { ((it as? ReferenceInstruction)?.reference as? StringReference)?.string == NAV_PERMISSION }
-    if (((grantedCode[name + 1] as? ReferenceInstruction)?.reference as? MethodReference)?.returnType != "Z" || grantedCode[name + 2].opcode != Opcode.MOVE_RESULT) {
+    val asked = (name + 1..name + 2).firstOrNull {
+        val m = (grantedCode[it] as? ReferenceInstruction)?.reference as? MethodReference
+        m?.returnType == "Z" && m.parameterTypes.map(CharSequence::toString) == listOf("Ljava/lang/String;")
+    }
+    if (asked == null || grantedCode[asked + 1].opcode != Opcode.MOVE_RESULT) {
         throw PatchException("No permission check after \"$NAV_PERMISSION\" in ${granted.definingClass}->${granted.name}")
     }
-    val grantedFlag = (grantedCode[name + 2] as OneRegisterInstruction).registerA
+    val grantedFlag = (grantedCode[asked + 1] as OneRegisterInstruction).registerA
     // The manager lookup: Car.getCarManager(String) right after the service name is loaded.
     val lookup = oneMethodWith(NAV_SERVICE)
     val lookupCode = lookup.implementation!!.instructions.toList()
@@ -93,7 +98,7 @@ internal fun BytecodePatchContext.sendGuideNavState() {
         "invoke-static { v${five.registerC}, v${five.registerD} }, $GUIDE_NAV_CLASS->carManager(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;",
     )
     mutableMethodOf(granted).addInstructions(
-        name + 3,
+        asked + 2,
         """
             invoke-static/range { v$grantedFlag .. v$grantedFlag }, $GUIDE_NAV_CLASS->gate(Z)Z
             move-result v$grantedFlag

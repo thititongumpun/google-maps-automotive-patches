@@ -45,7 +45,7 @@ Requires JDK 21 and the Android SDK.
 3. Update the patch list in `README.md`:
 
    ```powershell
-   python .github/scripts/generate_patches_readme.py fangkampanat/google-maps-automotive-patches main
+   python .github/scripts/generate_patches_readme.py thititongumpun/google-maps-automotive-patches c5
    ```
 
 Keep the patcher version in `gradle/libs.versions.toml` at or below the patcher inside Morphe Desktop. A bundle built against a newer patcher API compiles but fails in the GUI.

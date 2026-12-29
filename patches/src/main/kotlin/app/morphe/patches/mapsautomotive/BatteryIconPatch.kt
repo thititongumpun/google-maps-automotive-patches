@@ -8,6 +8,8 @@ import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.resource.ResourceType
+import app.morphe.patcher.resource.resourceId
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
@@ -65,7 +67,8 @@ val batteryIconPatch = bytecodePatch(
     name = "Battery icon",
     description = "Shows the battery on arrival and at chargers as a horizontal battery with the percentage inside, green, " +
         "yellow or red by level, where Maps shows the percentage beside its battery icon (guidance card, stops, search " +
-        "results). On BYD the map also shows the car's speed and battery in a bottom corner. A Battery icon row in " +
+        "results). On BYD the map also shows the car's speed and battery, and a plug-in hybrid's fuel level, in a bottom " +
+        "corner. A Battery icon row in " +
         "Settings switches back to Maps' icon, moves the speed and battery to the top or turns them off.",
     default = true,
 ) {
@@ -324,7 +327,9 @@ private fun BytecodePatchContext.hookDepartureBattery(drawableValue: String) {
 }
 
 // The speed and battery on the map follow Maps' screens from MapsActivity's creation on (the floating window's hook).
+// They stay clear of Maps' speed sign and Google logo, which MapChip finds by these ids.
 private fun BytecodePatchContext.installMapChip() {
+    listOf("speed_limit_view", "watermark_view").forEach { resourceId(ResourceType.ID, it) }
     val method = findHierarchyHook(MAIN_CLASS, "Maps activity onCreate") {
         it.name == "onCreate" && it.returnType == "V" &&
             it.parameterTypes.map { type -> type.toString() } == listOf("Landroid/os/Bundle;")

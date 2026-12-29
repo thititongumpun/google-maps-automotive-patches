@@ -55,7 +55,6 @@ import app.morphe.extension.shared.Utils;
 @SuppressWarnings("unused")
 public final class SendToCarLinks {
     private static final String TAG = "MorpheSendToCar";
-    private static final String SHORT_LINK_HOST = "maps.app.goo.gl";
     // Only single destinations. Leave links with stops or other routing options to Maps.
     private static final String SHARE_METADATA = "(?:&(?:entry|shh|lucs|g_ep|skid|g_st|hl|gl|coh)=[^&#]*)*+";
     private static final Pattern SENT_PIN = Pattern.compile(
@@ -65,6 +64,7 @@ public final class SendToCarLinks {
             "https://maps\\.google\\.com/?\\?q=([^&#]+)&ftid=0x([\\da-fA-F]{16})(?::|%3[Aa])0x0*([1-9a-fA-F][\\da-fA-F]{0,15})"
                     + SHARE_METADATA);
     private static final String ORIGINAL_PACKAGE = "com.google.android.apps.maps";
+    private static final String SHORT_LINK_HOST = "maps.app.goo.gl";
     private static final int TIMEOUT_MS = 6000;
     // A link sent from the phone a moment ago can answer 404 for a few seconds, and a cold start right after the
     // car wakes may have no network yet: retry for up to 30 s, 1, 2, then every 4 s.
@@ -75,8 +75,8 @@ public final class SendToCarLinks {
      */
     static final long EXPANDING_MS = 120_000;
     private static final Pattern GOOGLE_SUFFIX = Pattern.compile("[a-z]{2,3}(\\.[a-z]{2,3})?");
-    /** Maps' extra for a sent trip and its values in 120003.E (its enum of how the trip is shown). */
-    private static final String SEND_TO_CAR_EXTRA = "SEND_TO_CAR_INTENT";
+    /** Maps' extra for a sent trip and its values in 300005.E (its enum of how the trip is shown). */
+    static final String SEND_TO_CAR_EXTRA = "SEND_TO_CAR_INTENT";
     private static final Set<String> SEND_TO_CAR_TYPES = new HashSet<>(Arrays.asList("NONE", "NOTIFICATION_TAP",
             "FIRST_SHOW_ON_ACTIVITY_RESUME", "FIRST_SHOW_ACTIVITY_IN_FOREGROUND", "FIRST_SHOW_ACTIVITY_IN_BACKGROUND",
             "FIRST_SHOW_AFTER_RESTART", "RESHOW"));
@@ -94,6 +94,9 @@ public final class SendToCarLinks {
 
         /** Maps' clear call for the saved sent trip (the one its route-preview observer makes). */
         void morpheClearSentTrip();
+
+        /** Whether Maps is navigating now (its navigation manager's own answer). Main thread only. */
+        boolean morpheNavigating();
     }
 
     private SendToCarLinks() {
@@ -279,7 +282,7 @@ public final class SendToCarLinks {
         return sentTrip ? " (send to car, " + intentType(value) + ")" : "";
     }
 
-    /** Maps Automotive can resolve a search to a locality. Preview the destination without auto-starting guidance. */
+    /** Maps Automotive can resolve a search to a locality. Opens the exact destination; SendToCarStart's timer on it is untested. */
     static String tripUrl(String url, String type) {
         if (type == null || "NONE".equals(type) || "other".equals(type)) return url;
         String directions = "https://www.google.com/maps/dir/?api=1&destination=";

@@ -36,7 +36,7 @@ import java.lang.ref.WeakReference;
  * for location and keeps the app from going idle. It stops as soon as a Maps activity is visible again, and when
  * neither reason holds any more (checked every {@link #CHECK_MS}).
  * <p>
- * Android 10 only: Android 9 has no "while in use" location, and from Android 11 a foreground service started in the
+ * Android 10 only: from Android 11 a foreground service started in the
  * background gets no "while in use" location. A switch in the "Position and arrow" row ({@link PositionArrow}).
  */
 public final class LocationKeeper {
@@ -134,7 +134,7 @@ public final class LocationKeeper {
     }
 
     /** Maps' navigation notification for guidance (ongoing, with an action), as the Floating window reads it. */
-    private static boolean guidance(Context context) {
+    static boolean guidance(Context context) {
         try {
             NotificationManager notifications = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (notifications == null) return false;
@@ -252,6 +252,8 @@ public final class LocationKeeper {
     private static final class Callbacks implements Application.ActivityLifecycleCallbacks {
         @Override
         public void onActivityStarted(Activity activity) {
+            // The map on the instrument cluster is no screen to the system.
+            if (ClusterMap.hosts(activity)) return;
             started++;
             try {
                 if (MAPS_ACTIVITY.equals(activity.getClass().getName())) {
@@ -265,6 +267,7 @@ public final class LocationKeeper {
 
         @Override
         public void onActivityStopped(Activity activity) {
+            if (ClusterMap.hosts(activity)) return;
             if (started > 0) started--;
             update();
         }
@@ -304,8 +307,7 @@ public final class LocationKeeper {
     public static final class Service extends android.app.Service {
         @Override
         public int onStartCommand(Intent intent, int flags, int startId) {
-            // Android 10 gives startForeground without a type the manifest's types (here location); the typed
-            // call would not exist on Android 9 (API 28), which shares this code.
+            // Android 10 gives startForeground without a type the manifest's types (here location).
             boolean foreground = false;
             try {
                 startForeground(NOTIFICATION_ID, notification(this));

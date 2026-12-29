@@ -28,13 +28,13 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import java.util.logging.Logger
 
 // Stuck position fix (StuckPosition has the why and the rules). Maps' location pipeline is the class with the location
-// state method that Tunnel arrow finds (oec in 26.10.120003.E); all of its methods below run on Maps' location thread:
+// state method that Tunnel arrow finds (ntd in 26.11.300005.E); all of its methods below run on Maps' location thread:
 // - i(Location): every position Android gives it. Starts with StuckPosition.fix.
-// - d(builder): every position it gives out. Starts with StuckPosition.arrow and the builder's
+// - d(builder): every position it gives out ("first_snapped_location"). Starts with StuckPosition.arrow and the builder's
 //   latitude and longitude, the two double fields that the builder's (DD)V setter writes and that Maps fills from
 //   Location.getLatitude() and getLongitude().
 // - l(): the location check at the end of every pass, after d(). Starts with StuckPosition.check(pipeline).
-// - m(): starts the position engine: gives it the last position Maps
+// - m(): starts the position engine ("road_state_retrieved", "integrator_activated"): gives it the last position Maps
 //   accepted, sends the route if a flag asks for it, and as its last call gives the engine the saved road position.
 //   StuckPosition.keepFirst sees that last position right after m() reads it; false makes it null, which m() skips.
 //   StuckPosition.skipSaved goes right before the last call; true goes on to the return after it.
@@ -123,11 +123,8 @@ private class PositionEngine(
 
 private fun BytecodePatchContext.positionEngine(pipeline: ClassDef): PositionEngine {
     val start = pipeline.oneMethod("position engine start") { method ->
-        // 26.10.120003.E has no trace names here: the one ()V method whose last call gives (time, position of its one class constant).
-        val body = method.code()
-        val constant = body.filter { it.opcode == Opcode.CONST_CLASS }.map { (it as ReferenceInstruction).reference.toString() }.singleOrNull()
-        method.returnType == "V" && method.parameterTypes.isEmpty() && constant != null && body.size > 1 &&
-            body[body.size - 2].called()?.parameterTypes?.map { it.toString() } == listOf("J", constant)
+        val strings = method.code().mapNotNull { it.string() }
+        method.returnType == "V" && method.parameterTypes.isEmpty() && "road_state_retrieved" in strings && "integrator_activated" in strings
     }
     val code = start.code()
     // The saved road position: its type is the one class constant of the start, and the last call takes (time, position).
@@ -158,7 +155,7 @@ private fun BytecodePatchContext.positionEngine(pipeline: ClassDef): PositionEng
     if (branchOf(flags[0]) != code.size - 1) stuck("the first flag of ${start.key()} does not lead to its return")
     val activeAt = branchOf(flags[1])
     // From the active flag's jump on, the start reads the time and activates the engine; the part it jumps over shuts it down.
-    if (code.indexOfFirst { it.opcode == Opcode.CONST_CLASS } < activeAt) stuck("the second flag of ${start.key()} does not lead to the engine's start")
+    if (code.indexOfFirst { it.string() == "road_state_retrieved" } < activeAt) stuck("the second flag of ${start.key()} does not lead to the engine's start")
 
     // The route: (time, route) goes to the engine right after its flag is cleared, and only when that flag was set.
     val route = (1 until restore).filter {
@@ -240,10 +237,7 @@ private fun BytecodePatchContext.hookFixes(pipeline: ClassDef) {
 private class PositionBuilder(val type: String, val latitude: String, val longitude: String)
 
 private fun BytecodePatchContext.hookArrow(pipeline: ClassDef): PositionBuilder {
-    val out = pipeline.oneMethod("method that gives out the arrow") { method ->
-        // "first_snapped_location" in 26.11; 26.10.120003.E has only the tracer's flush in the same method (oec.d).
-        method.code().any { it.string() == "SnappingTracerJni called maybeFlush() when stopped" }
-    }
+    val out = pipeline.oneMethod("method with \"first_snapped_location\"") { method -> method.code().any { it.string() == "first_snapped_location" } }
     val builderType = out.parameters().singleOrNull()
     if (builderType == null || out.returnType != "V") stuck("${out.key()} does not take one position")
     requireStraightStart(out)
@@ -296,17 +290,14 @@ private fun BytecodePatchContext.hookArrow(pipeline: ClassDef): PositionBuilder 
     return PositionBuilder(builderType, latitude, longitude)
 }
 
-// The last position Maps accepted: the pipeline's field that the start reads right after the activation and skips
+// The last position Maps accepted: the pipeline's field that the start reads right after "integrator_activated" and skips
 // when null. Its class copies the builder, which gives its latitude and longitude fields.
 private fun BytecodePatchContext.hookLastPosition(engine: PositionEngine, builder: PositionBuilder) {
     val start = engine.start
     val code = start.code()
-    // The engine is activated by the holder's last (?, boolean, boolean)Z call; "integrator_activated" follows it only in 26.11.
-    val activated = (0 until engine.restore).lastOrNull {
-        code[it].called()?.let { call -> call.definingClass == engine.holder.type && call.returnType == "Z" && call.parameterTypes.map { p -> p.toString() }.takeLast(2) == listOf("Z", "Z") } == true
-    } ?: stuck("no engine activation in ${start.key()}")
+    val activated = code.indexOfFirst { it.string() == "integrator_activated" }
     val read = (activated + 1 until engine.restore).firstOrNull { code[it].opcode == Opcode.IGET_OBJECT && code[it].field()!!.definingClass == engine.pipeline.type }
-        ?: stuck("no last position after the activation in ${start.key()}")
+        ?: stuck("no last position after \"integrator_activated\" in ${start.key()}")
     val register = (code[read] as TwoRegisterInstruction).registerA
     val test = code[read + 1]
     if (test.opcode != Opcode.IF_EQZ || (test as OneRegisterInstruction).registerA != register || read + 1 in jumpTargets(start, code)) {

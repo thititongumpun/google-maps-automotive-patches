@@ -17,7 +17,7 @@ import java.util.logging.Logger
 // other apps, while Maps is covered during guidance. The patch declares "Display over other apps" for that window and
 // "Reorder tasks" to give Maps the input focus back after the card starts, installs FloatingMaps when MapsActivity is
 // created, and adds a Settings row.
-// Required: the card activity as inspected in 26.10.120003.E (embeddable, resizeable, in its own task) and its class,
+// Required: the card activity as inspected in 26.11.300005.E (embeddable, resizeable, in its own task) and its class,
 // the frame rate that its onCreate reads from the start intent, MapsActivity's onCreate in a class the card does not
 // share, and the extension's entry points.
 

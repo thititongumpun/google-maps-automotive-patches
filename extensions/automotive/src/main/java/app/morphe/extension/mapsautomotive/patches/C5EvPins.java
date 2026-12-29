@@ -29,8 +29,8 @@ import java.util.Locale;
  * charging-station switch is off, so that switch is the show / hide control. The badges are plain views drawn directly
  * above the map view and placed with Maps' own camera projection. A tap on one asks Maps for the route there; every other
  * touch goes on to the map.
- * shortcut: the camera class and its projection methods are named as in Maps 26.10.120003.E (the only version this
- * bundle supports); on any other shape nothing is drawn. Move to fingerprints when a second Maps version is supported.
+ * shortcut: the camera class and its projection methods are named as in Maps 26.11.300005.E (the only version this
+ * bundle supports; EvPinsPatch checks each name); on any other shape nothing is drawn. Move to fingerprints when a second Maps version is supported.
  * The list is TomTom's stations around the car (C5 App, nearest first); at most MAX_DRAWN badges are drawn at once and
  * a badge that would cover a nearer one is left out, so a zoomed-out map stays readable.
  */
@@ -65,7 +65,7 @@ public final class C5EvPins {
         return null;
     }
 
-    /** The legacy renderer's map view (either kind implements wbr) under this view, or null. */
+    /** The legacy renderer's map view (either kind implements vrh) under this view, or null. */
     private static View legacyMap(View v, Class<?> kind) {
         if (kind.isInstance(v)) return v;
         if (!(v instanceof ViewGroup)) return null;
@@ -86,7 +86,7 @@ public final class C5EvPins {
             } else {
                 Activity activity = UiDensityPatch.findActivity(legacy); // the centre and the cluster map each have their own
                 if (activity == null) { Log.w(TAG, "no activity for the map: " + legacy); return; }
-                map = legacyMap(activity.getWindow().getDecorView(), Class.forName("wbr", true, cam.getClass().getClassLoader()));
+                map = legacyMap(activity.getWindow().getDecorView(), Class.forName("vrh", true, cam.getClass().getClassLoader()));
             }
             if (map != null && !C5BatterySource.wanted(map.getContext())) return;
             if (map == null || !map.isAttachedToWindow() || !(map.getParent() instanceof ViewGroup)) {
@@ -291,8 +291,8 @@ public final class C5EvPins {
             try {
                 if (toScreen == null) {
                     projection = cam.getClass().getMethod("d");
-                    Class<?> pt = Class.forName("uhn", true, cam.getClass().getClassLoader());
-                    toPoint = pt.getMethod("C", double.class, double.class);
+                    Class<?> pt = Class.forName("uar", true, cam.getClass().getClassLoader());
+                    toPoint = pt.getMethod("E", double.class, double.class);
                     toScreen = projection.getReturnType().getMethod("h", pt);
                     x = toScreen.getReturnType().getField("b");
                     y = toScreen.getReturnType().getField("c");

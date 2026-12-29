@@ -19,7 +19,7 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import java.util.logging.Logger
 
-// Even map motion (EvenMotion has the why and the rules). Names from 26.11.300005.E; every member has the same shape in 26.10.120003.E:
+// Even map motion (EvenMotion has the why and the rules). In 26.11.300005.E:
 // - ukl is a map's frame timer, a Choreographer callback on the main thread with the trace section
 //   "ActiveFrameRateRegulator.doFrame()". Its doFrame starts with EvenMotion.frame(frame time in ns, ms between two frames);
 //   the latter is the field that the timer's dump prints as "targetFrameTimeMs".

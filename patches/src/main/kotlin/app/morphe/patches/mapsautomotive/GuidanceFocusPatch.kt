@@ -10,8 +10,8 @@ import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import java.util.logging.Logger
 
 // Guidance without ducking (not in upstream): Maps' one AudioManager.requestAudioFocus(AudioFocusRequest) goes through
-// GuidanceFocus, which answers "granted" itself for a spoken direction while the switch is on. In 120003.E Maps calls it
-// through an R8 API outline (hd's m); the outline's callers are changed, not the outline, and abandoning stays Maps' own.
+// GuidanceFocus, which answers "granted" itself for a spoken direction while the switch is on. 300005.E calls it
+// itself; where R8 outlines the call (26.10), the outline's callers are changed, not the outline. Abandoning stays Maps' own.
 // Required: exactly one call, with two registers; else the patch fails.
 
 private const val GUIDANCE_FOCUS_CLASS = "Lapp/morphe/extension/mapsautomotive/patches/GuidanceFocus;"

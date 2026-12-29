@@ -141,4 +141,65 @@ public class MusicCardTest {
         assertFalse("past the side", MusicCard.fits(-1, 300, 379, 516, 0, Collections.emptyList()));
         assertFalse(MusicCard.fits(1448, 300, 1828, 516, 0, Arrays.asList(search.get(0), new int[]{1700, 500, 1720, 600})));
     }
+
+    // The car's map: 1844 px beside the round buttons, 583 high; Maps' search box with its row of shortcuts, then its turn and trip cards.
+    private static final int[] SEARCH = {1353, 18, 1826, 174}, TURN = {1353, 18, 1826, 161}, TRIP = {1429, 441, 1902, 567};
+
+    private static int under(int height, int floor, int[]... boxes) {
+        return MusicCard.under(1446, 1826, height, 8, floor, 8, Arrays.asList(boxes));
+    }
+
+    @Test public void onTheRightTheCardGoesUnderMapsSearchBox() {
+        assertEquals(182, under(207, 567, SEARCH));
+        assertEquals("nothing there", 8, under(207, 567));
+        assertEquals("the order of Maps' views does not matter", 169, under(76, 567, TRIP, TURN));
+        assertEquals("a box beside the card is not in its way", 182, under(207, 567, SEARCH, new int[]{18, 182, 1446, 500}));
+        assertEquals("past a second box when it does not fit before it", 308, under(207, 567, SEARCH, new int[]{1700, 280, 1800, 300}));
+    }
+
+    @Test public void neverOverMapsCards() {
+        int top = under(76, 567, TURN, TRIP);
+        assertTrue(top >= TURN[3] + 8 && top + 76 <= TRIP[1] - 8);
+        assertEquals("exactly the room", 169, under(264, 567, TURN, TRIP));
+        assertEquals("one pixel short", -1, under(265, 567, TURN, TRIP));
+        assertEquals("a turn card with lanes leaves none", -1, under(76, 567, new int[]{1353, 18, 1826, 360}, TRIP));
+        assertEquals("an open search page", -1, under(76, 567, new int[]{1353, 18, 1826, 567}));
+        assertEquals("a low window", -1, under(207, 380, SEARCH));
+    }
+
+    @Test public void itsOuterEdgeIsInLineWithTheSearchBox() {
+        assertEquals(18, MusicCard.edge(1844, 380, true, 16, Collections.singletonList(SEARCH)));
+        assertEquals(20, MusicCard.edge(1844, 380, false, 16, Collections.singletonList(new int[]{20, 18, 493, 174})));
+        assertEquals("the highest box, not the trip card out over the buttons", 18, MusicCard.edge(1844, 380, true, 16, Arrays.asList(TRIP, TURN)));
+        assertEquals("not a box past the map's edge", 16, MusicCard.edge(1844, 380, true, 16, Collections.singletonList(TRIP)));
+        assertEquals("not a small button", 16, MusicCard.edge(1844, 380, true, 16, Collections.singletonList(new int[]{1700, 18, 1763, 81})));
+        assertEquals("not the other side's", 16, MusicCard.edge(1844, 380, true, 16, Collections.singletonList(new int[]{18, 18, 491, 94})));
+    }
+
+    @Test public void guidanceFoldsTheCardAndItsEndOpensIt() {
+        MusicCard.Fold fold = new MusicCard.Fold();
+        assertFalse(fold.now(false));
+        assertTrue("by itself", fold.now(true));
+        assertFalse("open again at the end", fold.now(false));
+        fold.now(true);
+        fold.toggle();
+        assertFalse("the driver opened it during guidance", fold.now(true));
+        assertFalse(fold.now(false));
+        assertTrue("the next trip folds it again", fold.now(true));
+        fold.now(false);
+        fold.toggle();
+        assertTrue("the driver's own fold", fold.now(false));
+        fold.now(true);
+        assertTrue("outlives a trip", fold.now(false));
+    }
+
+    @Test public void onlyTheRightSideHasAnotherOne() {
+        assertEquals(Arrays.asList(true, false), MusicCard.sides("right"));
+        assertEquals(Collections.singletonList(false), MusicCard.sides("left"));
+        assertEquals(Collections.emptyList(), MusicCard.sides("off"));
+        assertEquals("right", MusicCard.known(null));
+        assertEquals("right", MusicCard.known("top"));
+        assertEquals("left", MusicCard.known("left"));
+        assertEquals("off", MusicCard.known("off"));
+    }
 }

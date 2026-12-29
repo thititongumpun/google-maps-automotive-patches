@@ -54,6 +54,7 @@ import java.util.logging.Logger
 // hook point), which follows Maps' screens from then on.
 
 private const val BATTERY_ICON_CLASS = "Lapp/morphe/extension/mapsautomotive/patches/BatteryIcon;"
+private const val MUSIC_CARD_CLASS = "Lapp/morphe/extension/mapsautomotive/patches/MusicCard;"
 private const val INFO_TITLE = "BatteryOnArrivalInfo(icon="
 private const val PERCENT_TEXT = ", percentText="
 private const val DEPARTURE_TITLE = "BatteryOnDeparture(batteryLevel="
@@ -90,7 +91,15 @@ val batteryIconPatch = bytecodePatch(
         val drawableValue = hookArrivalInfo()
         hookDepartureBattery(drawableValue)
         installMapChip()
+        // Omoda C5: the music card has a row of its own.
+        requireExtensionMethod(MUSIC_CARD_CLASS, "getSettingsTitle", listOf("Landroid/content/Context;"), "Ljava/lang/String;")
+        requireExtensionMethod(MUSIC_CARD_CLASS, "getSettingsSummary", listOf("Landroid/content/Context;"), "Ljava/lang/String;")
+        requireExtensionMethod(
+            MUSIC_CARD_CLASS, "getSettingsAction",
+            listOf("Landroid/content/Context;", "Landroid/view/View;"), "Ljava/lang/Runnable;",
+        )
         IncludedFeatures.settingsRows += BATTERY_ICON_CLASS
+        IncludedFeatures.settingsRows += MUSIC_CARD_CLASS
         IncludedFeatures.features += "battery_icon"
     }
 }

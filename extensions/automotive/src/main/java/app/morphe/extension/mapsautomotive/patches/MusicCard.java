@@ -36,28 +36,40 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 
 /**
- * Omoda C5: Spotify or YouTube Music on the map, with its buttons (not in upstream). One card just above Maps' logo and
- * the speed and battery pill, under Maps' cards ({@link MapLayer}), in Maps' day or night colors; the arrow folds it. The
- * song and the presses go through C5 App ({@link MusicClient}).
+ * Omoda C5: Spotify or YouTube Music on the map, with its buttons (not in upstream). One card in the layer under Maps'
+ * cards ({@link MapLayer}), in Maps' day or night colors; the arrow folds it. The song and the presses go through C5 App
+ * ({@link MusicClient}).
+ * <p>
+ * Its side is a row in Maps' Settings: right (the default), left or hidden (nothing is read then). On the side of Maps'
+ * cards it goes under them (the search box), and folds itself while Maps guides; on the other side just above Maps' logo
+ * and the speed and battery pill.
  * <p>
  * Only on MapsActivity on the main display while it is in front, and only with a C5 App that has the song. Maps' cards,
- * menus and buttons come first: where the full card would touch one it is the small card, and where that would too there
- * is none. One card per activity, gone with it.
+ * menus and buttons come first: where the full card would touch one it is the small card, and where that would too it
+ * goes to the left, or there is none. One card per activity, gone with it.
  */
-final class MusicCard implements Application.ActivityLifecycleCallbacks {
+@SuppressWarnings("unused")
+public final class MusicCard implements Application.ActivityLifecycleCallbacks {
     private static final String TAG = "MorpheMusicCard";
     static final int HIDDEN = 0, COMPACT = 1, FULL = 2;
     /** Between two reads, and after a press C5 App took: the player needs a moment. */
     private static final long TICK_MS = 1000, AFTER_PRESS_MS = 300;
     private static final int WIDTH_DP = 380, EDGE_DP = 16, GAP_DP = 8;
-    /** Folded by the driver, for this process. */
-    private static boolean folded;
+    private static final String PREFERENCES = "morphe_music_card", KEY_SIDE = "side";
+    static final String RIGHT = "right", LEFT = "left", OFF = "off";
+    private static final String[] CHOICES = {RIGHT, LEFT, OFF};
+    /** The stored side, read once; null until then. Main thread. */
+    private static String side;
+    /** For this process. */
+    private static final Fold fold = new Fold();
 
     private final Activity activity;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -65,7 +77,7 @@ final class MusicCard implements Application.ActivityLifecycleCallbacks {
     private final HandlerThread thread = new HandlerThread("MorpheMusic", Process.THREAD_PRIORITY_BACKGROUND);
     private final MusicClient client;
     private final Card card;
-    private final int speedSign, logo;
+    private final int speedSign, logo, tripCard, search;
     private MusicClient.Song song;
     private int shown = HIDDEN;
 
@@ -93,11 +105,13 @@ final class MusicCard implements Application.ActivityLifecycleCallbacks {
                 if (meant != null) client.press(meant, action);
             };
         }, () -> {
-            folded = !folded;
+            fold.toggle();
             show(song);
         });
         speedSign = MapLayer.id(activity, "speed_limit_view");
         logo = MapLayer.id(activity, "watermark_view");
+        tripCard = MapLayer.id(activity, "status_card_view");
+        search = MapLayer.id(activity, "main_suggested_destinations_search_box");
     }
 
     @Override
@@ -134,7 +148,7 @@ final class MusicCard implements Application.ActivityLifecycleCallbacks {
 
     private void tick() {
         soon(TICK_MS);
-        if (onCentre()) client.start();
+        if (onCentre() && !OFF.equals(side(activity))) client.start();
         else client.stop();
         client.tick();
     }
@@ -173,57 +187,197 @@ final class MusicCard implements Application.ActivityLifecycleCallbacks {
         return true;
     }
 
+    /** Folded or not: the driver's choice, and during guidance one of its own that starts folded with each trip. */
+    static final class Fold {
+        private boolean folded, guiding, foldedNow;
+
+        boolean now(boolean guides) {
+            if (guides && !guiding) foldedNow = true;
+            guiding = guides;
+            return guiding ? foldedNow : folded;
+        }
+
+        void toggle() {
+            if (guiding) foldedNow = !foldedNow;
+            else folded = !folded;
+        }
+    }
+
+    /**
+     * The top of a card this high from [left] to [right], in the first room from the top that is [gap] clear of [boxes], or
+     * -1 without one between [ceiling] and [floor].
+     */
+    static int under(int left, int right, int height, int ceiling, int floor, int gap, List<int[]> boxes) {
+        int top = ceiling;
+        for (boolean clear = false; !clear; ) {
+            clear = true;
+            for (int[] box : boxes) {
+                if (left < box[2] && right > box[0] && top < box[3] + gap && top + height > box[1] - gap) {
+                    top = box[3] + gap;
+                    clear = false;
+                }
+            }
+        }
+        return top + height <= floor ? top : -1;
+    }
+
+    /** How far the highest of Maps' cards on this side is from the map's edge, for a card in line with it; else [otherwise]. */
+    static int edge(int mapWidth, int width, boolean onRight, int otherwise, List<int[]> boxes) {
+        int[] highest = null;
+        for (int[] box : boxes) {
+            if (box[2] - box[0] < width || onRight != (box[0] + box[2] > mapWidth)) continue;
+            if (highest == null || box[1] < highest[1]) highest = box;
+        }
+        int edge = highest == null ? -1 : onRight ? mapWidth - highest[2] : highest[0];
+        return edge < 0 ? otherwise : edge;
+    }
+
+    /** The sides to try, in order (true: the right one). */
+    static List<Boolean> sides(String side) {
+        return OFF.equals(side) ? Collections.emptyList() : LEFT.equals(side) ? Collections.singletonList(false) : Arrays.asList(true, false);
+    }
+
     private int place(MusicClient.Song now) {
         View content = activity.findViewById(android.R.id.content);
         if (!onCentre() || !(content instanceof FrameLayout)) return HIDDEN;
-        int width = card.dp(WIDTH_DP), gap = card.dp(GAP_DP);
+        int width = card.dp(WIDTH_DP);
         if (MapLayer.place(activity, card, (FrameLayout) content, new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT),
                 card.dp(3)) == null) return HIDDEN;
         ViewGroup parent = (ViewGroup) card.getParent();
         int[] where = new int[2];
         parent.getLocationInWindow(where);
-        boolean onRight = MapChip.onRight();
 
+        int bar = 0;
+        List<int[]> boxes = new ArrayList<>();
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            if (child instanceof TripProgressBar) bar = child.getVisibility() == View.VISIBLE ? child.getWidth() : 0;
+            else if (child != card && !(child instanceof MapChip.Chip)) boxes(child, parent, where, boxes);
+        }
+        List<Boolean> sides = sides(side(activity));
+        View trip = tripCard != 0 ? parent.findViewById(tripCard) : null;
+        // Maps' cards take the other side than the pill.
+        boolean folded = fold.now(!sides.isEmpty() && sides.get(0) != MapChip.onRight() && trip != null && trip.isShown() && trip.getHeight() > 0);
+        for (boolean onRight : sides) {
+            int size = place(now, folded, onRight, parent, where, width, bar, boxes);
+            if (size != HIDDEN) return size;
+        }
+        return HIDDEN;
+    }
+
+    private int place(MusicClient.Song now, boolean folded, boolean onRight, ViewGroup parent, int[] where, int width, int bar, List<int[]> boxes) {
+        boolean under = onRight != MapChip.onRight();
         // Above Maps' logo and speed limit sign, and above the pill (below it when the pill is at the top).
-        int ceiling = gap, floor = parent.getHeight() - card.dp(EDGE_DP);
+        int gap = card.dp(GAP_DP), ceiling = gap, floor = parent.getHeight() - card.dp(EDGE_DP);
         WindowInsets insets = card.getRootWindowInsets();
         if (insets != null) {
-            int under = card.getRootView().getHeight() - where[1] - parent.getHeight();
+            int below = card.getRootView().getHeight() - where[1] - parent.getHeight();
             ceiling += Math.max(0, insets.getSystemWindowInsetTop() - where[1]);
-            floor -= Math.max(0, insets.getSystemWindowInsetBottom() - under);
+            floor -= Math.max(0, insets.getSystemWindowInsetBottom() - below);
         }
         int maps = MapChip.boxTop(activity, parent, where, onRight);
         if (maps == MapChip.NO_ID) floor = Math.min(floor, parent.getHeight() - card.dp(MapChip.FIXED_BOTTOM_DP));
         else if (maps != MapChip.NOT_THERE) floor = Math.min(floor, maps - gap);
-        int[] pill = MapChip.inWindow(card);
+        // The pill and the trip bar are on the side away from Maps' cards.
+        int[] pill = under ? null : MapChip.inWindow(card);
         if (pill != null && (pill[0] + pill[1]) / 2 - where[1] > parent.getHeight() / 2) floor = Math.min(floor, pill[0] - where[1] - gap);
         else if (pill != null) ceiling = Math.max(ceiling, pill[1] - where[1] + gap);
 
-        int side = card.dp(EDGE_DP);
-        List<int[]> boxes = new ArrayList<>();
-        for (int i = 0; i < parent.getChildCount(); i++) {
-            View child = parent.getChildAt(i);
-            if (child instanceof TripProgressBar) side += child.getVisibility() == View.VISIBLE ? child.getWidth() : 0;
-            else if (child != card && !(child instanceof MapChip.Chip)) boxes(child, parent, where, boxes);
-        }
+        // Maps draws the search box a little inside its frame, the turn card over all of it.
+        List<int[]> line = new ArrayList<>();
+        View box = search != 0 ? parent.findViewById(search) : null;
+        if (box != null && box.isShown()) boxes(box, parent, where, line);
+        int side = under ? edge(parent.getWidth(), width, onRight, card.dp(EDGE_DP), line.isEmpty() ? boxes : line) : card.dp(EDGE_DP) + bar;
         int left = onRight ? parent.getWidth() - side - width : side, right = left + width;
-        if (right > parent.getWidth()) return HIDDEN;
+        if (left < 0 || right > parent.getWidth()) return HIDDEN;
 
         Look look = new Look(now);
         boolean night = MapChip.night(activity), thai = UiDensityPatch.isThai(activity);
-        int bottom = floor, highest = ceiling;
-        int size = size(now, folded, wanted -> fits(left, bottom - card.bind(now, look, wanted == FULL, night, thai, width), right,
-                bottom, highest, boxes));
+        int lowest = floor, highest = ceiling;
+        int[] top = {-1};
+        int size = size(now, folded, wanted -> {
+            int height = card.bind(now, look, wanted == FULL, night, thai, width);
+            if (under) top[0] = under(left, right, height, highest, lowest, gap, boxes);
+            else top[0] = fits(left, lowest - height, right, lowest, highest, boxes) ? lowest - height : -1;
+            return top[0] >= 0;
+        });
+        if (size == HIDDEN) return HIDDEN;
 
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) card.getLayoutParams();
-        int gravity = Gravity.BOTTOM | (onRight ? Gravity.RIGHT : Gravity.LEFT), below = parent.getHeight() - floor;
-        if (params.gravity != gravity || params.bottomMargin != below || params.leftMargin != side || params.rightMargin != side || params.width != width) {
+        int gravity = (under ? Gravity.TOP : Gravity.BOTTOM) | (onRight ? Gravity.RIGHT : Gravity.LEFT);
+        int above = under ? top[0] : 0, below = under ? 0 : parent.getHeight() - floor;
+        if (params.gravity != gravity || params.topMargin != above || params.bottomMargin != below || params.leftMargin != side || params.rightMargin != side || params.width != width) {
             params.gravity = gravity;
             params.width = width;
-            params.setMargins(side, 0, side, below);
+            params.setMargins(side, above, side, below);
             card.setLayoutParams(params);
         }
         return size;
+    }
+
+    // Settings row, after "Battery icon".
+
+    /** [stored], or the right side when nothing or something else was stored. */
+    static String known(String stored) {
+        for (String choice : CHOICES) if (choice.equals(stored)) return choice;
+        return RIGHT;
+    }
+
+    private static String side(Context context) {
+        if (side == null) {
+            try {
+                side = known(context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getString(KEY_SIDE, null));
+            } catch (RuntimeException error) {
+                ReportLog.w(TAG, "side unreadable, the right one", error);
+                side = RIGHT;
+            }
+        }
+        return side;
+    }
+
+    private static String label(String side, boolean thai) {
+        if (OFF.equals(side)) return thai ? "ไม่แสดง" : "Hidden";
+        if (LEFT.equals(side)) return thai ? "แสดงฝั่งซ้าย" : "Show on the left";
+        return thai ? "แสดงฝั่งขวา" : "Show on the right";
+    }
+
+    /** Injection point: the row title; null, so no row, with a C5 App that has no songs to give. */
+    public static String getSettingsTitle(Context context) {
+        if (!C5BatterySource.answers(context, MusicClient.AUTHORITY)) return null;
+        return UiDensityPatch.isThai(context) ? "การ์ดเพลง" : "Music card";
+    }
+
+    /** Injection point: the row subtitle, the current choice. */
+    public static String getSettingsSummary(Context context) {
+        return label(side(context), UiDensityPatch.isThai(context));
+    }
+
+    /** Injection point: the row's click action. The container view gives the activity when the given context is not one. */
+    public static Runnable getSettingsAction(Context context, View container) {
+        return () -> showChooser(context, container);
+    }
+
+    private static void showChooser(Context context, View container) {
+        Activity activity = UiDensityPatch.findActivity(context);
+        if (activity == null && container != null) activity = UiDensityPatch.findActivity(container.getContext());
+        if (activity == null || activity.isFinishing()) {
+            ReportLog.w(TAG, "No activity for the music card chooser: " + context);
+            return;
+        }
+        Activity host = activity;
+        boolean thai = UiDensityPatch.isThai(host);
+        String[] labels = new String[CHOICES.length];
+        for (int index = 0; index < CHOICES.length; index++) labels[index] = label(CHOICES[index], thai);
+        new M3.Builder(host)
+                .setTitle(getSettingsTitle(host))
+                .setSingleChoiceItems(labels, Arrays.asList(CHOICES).indexOf(side(host)), (dialog, which) -> {
+                    dialog.dismiss();
+                    side = CHOICES[which]; // the card follows at its next tick
+                    boolean saved = host.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putString(KEY_SIDE, side).commit();
+                    ReportLog.i(TAG, "music card side " + side + " (saved " + saved + ")");
+                })
+                .setNegativeButton(thai ? "ยกเลิก" : "Cancel", null)
+                .show();
     }
 
     // Maps' shown views under [view], in the parent's coordinates. A view as large as the map only holds others. The logo

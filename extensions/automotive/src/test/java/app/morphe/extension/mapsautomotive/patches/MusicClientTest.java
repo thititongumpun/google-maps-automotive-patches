@@ -22,6 +22,7 @@ public class MusicClientTest {
     private final List<Boolean> pressed = new ArrayList<>();
     private Map<String, Object> snapshot = song("s1", "Song A", "k1");
     private final Map<String, Object> covers = new HashMap<>();
+    private final Map<String, Object> icons = new HashMap<>();
     private boolean accepted = true;
     private RuntimeException broken;
     /** What happens elsewhere while C5 App works on a call, once. */
@@ -40,6 +41,7 @@ public class MusicClientTest {
         }
         if (noProvider) return null;
         if (method.equals("snapshot")) return snapshot;
+        if (method.equals("icon")) return icons.containsKey(sessionId) ? Collections.singletonMap("icon", icons.get(sessionId)) : Collections.emptyMap();
         if (method.equals("control")) return Collections.singletonMap("accepted", accepted);
         return covers.containsKey(arg) ? Collections.singletonMap("art", covers.get(arg)) : Collections.emptyMap();
     }, background::add, Runnable::run, () -> now, shown::add, pressed::add);
@@ -80,6 +82,34 @@ public class MusicClientTest {
         client.stop();
         client.tick();
         assertEquals(0, background.size());
+    }
+
+    @Test public void anotherAppsIconIsAskedOncePerSessionAndNeverForSpotifyOrYouTubeMusic() {
+        client.start();
+        client.tick();
+        drain();
+        assertEquals(-1, calls.toString().indexOf("icon")); // Spotify: Maps draws its icon itself
+        assertNull(last().icon);
+        snapshot = song("s2", "Song A", "");
+        snapshot.put("source", "SoundCloud");
+        icons.put("s2", "cloud icon");
+        calls.clear();
+        client.tick();
+        drain();
+        client.tick();
+        drain();
+        assertEquals(Arrays.asList("snapshot null null", "icon null s2", "snapshot null null"), calls);
+        assertEquals("cloud icon", last().icon);
+        snapshot = song("s3", "Song A", ""); // an older C5 App has no icon: the card shows without one, asked once
+        snapshot.put("source", "Joox");
+        calls.clear();
+        client.tick();
+        drain();
+        client.tick();
+        drain();
+        assertEquals(Arrays.asList("snapshot null null", "icon null s3", "snapshot null null"), calls);
+        assertEquals("Song A", last().title);
+        assertNull(last().icon);
     }
 
     @Test public void aCoverIsAskedOncePerKeyAndNeverShownForAnotherSong() {

@@ -2,7 +2,7 @@
 
 The `c5` branch targets **Maps Automotive 26.11.300005.E** (1068917791) on the Omoda C5 (Desay SV, Android 11, arm64) with Morphe MicroG 8.0.1. It builds on [fangkampanat v0.3.1](https://github.com/fangkampanat/google-maps-automotive-patches/releases/tag/v0.3.1).
 
-**0.3.1-c5.3 is a test build pending vehicle testing.** For Maps 26.10.120003.E, use the [v0.2.5-c5.5 release](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.5-c5.5).
+**0.3.1-c5.4 is a test build pending vehicle testing.** For Maps 26.10.120003.E, use the [v0.2.5-c5.5 release](https://github.com/thititongumpun/google-maps-automotive-patches/releases/tag/v0.2.5-c5.5).
 
 On an Android 11 emulator, the upgrade from 26.10 kept the same Android UID and first install time. Maps opened successfully on two cold starts. An earlier signed-in run with simulated GPS showed the map, route and EV badges, and delivered the destination to C5 App. Lane data, live vehicle readings and audible guidance still need verification on the car.
 
@@ -139,7 +139,7 @@ Reports leave out your location, e-mail, VIN and push tokens, and are deleted af
 ## Patches list
 
 <!-- PATCHES_START -->
-v0.3.1-c5.3 (test build) · 28 patches
+v0.3.1-c5.4 (test build) · 28 patches
 
 Eligible versions: 26.11.300005.E.
 

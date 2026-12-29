@@ -44,7 +44,7 @@ import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 
 /**
- * Omoda C5: Spotify or YouTube Music on the map, with its buttons (not in upstream). One card in the layer under Maps'
+ * Omoda C5: the playing music app on the map, with its buttons (not in upstream). One card in the layer under Maps'
  * cards ({@link MapLayer}), in Maps' day or night colors; the arrow folds it. The song and the presses go through C5 App
  * ({@link MusicClient}).
  * <p>
@@ -591,7 +591,10 @@ public final class MusicCard implements Application.ActivityLifecycleCallbacks {
             text(title, look.title);
             text(artist, look.artist);
             show(artist, !look.artist.isEmpty());
-            sourceIcon.setImageDrawable(new Icon("Spotify".equals(song.source) ? Icon.SPOTIFY : Icon.YOUTUBE_MUSIC, 0));
+            if (song.icon instanceof Bitmap) sourceIcon.setImageBitmap((Bitmap) song.icon);
+            else if ("Spotify".equals(song.source)) sourceIcon.setImageDrawable(new Icon(Icon.SPOTIFY, 0));
+            else if ("YouTube Music".equals(song.source)) sourceIcon.setImageDrawable(new Icon(Icon.YOUTUBE_MUSIC, 0));
+            else sourceIcon.setImageDrawable(new Icon(Icon.NOTE, colors.sub)); // another app, and a C5 App that sends no icon
             boolean art = song.art instanceof Bitmap;
             if (art) cover.setImageBitmap((Bitmap) song.art);
             else cover.setImageDrawable(new Icon(Icon.NOTE, colors.sub));

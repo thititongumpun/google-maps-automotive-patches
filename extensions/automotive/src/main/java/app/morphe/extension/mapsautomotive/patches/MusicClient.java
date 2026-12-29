@@ -16,7 +16,7 @@ import java.util.function.LongSupplier;
 
 /**
  * Omoda C5: the song C5 App chose, for {@link MusicCard} (not in upstream). C5 App reads the players and answers
- * content://app.ojapp.music: "snapshot", "art" (arg: the cover's key) and "control" (arg: the action), the last two for
+ * content://app.ojapp.music: "snapshot", "art" (arg: the cover's key), "icon" and "control" (arg: the action), the last two for
  * one session id. A press names the session it was shown for, so C5 App drops it when another app took over.
  * <p>
  * One read at a time, off the main thread, only between {@link #start} and {@link #stop}. Whatever fails (no permission,
@@ -39,6 +39,8 @@ final class MusicClient {
         final Set<String> actions;
         /** The cover (a Bitmap), or null. */
         final Object art;
+        /** The app's own icon (a Bitmap), or null: Spotify and YouTube Music are drawn by Maps, an older C5 App has none. */
+        Object icon;
 
         private Song(String sessionId, Map<String, Object> row, Object art) {
             this.sessionId = sessionId;
@@ -85,6 +87,9 @@ final class MusicClient {
     /** The session and key [art] was asked for; art is null when there was none. */
     private String artOf = "";
     private Object art;
+    /** The session [icon] was asked for. */
+    private String iconOf = "";
+    private Object icon;
 
     /** [show] gets each song or null, [pressed] whether C5 App took the press; both through [main]. */
     MusicClient(Port port, Executor background, Executor main, LongSupplier clock, Consumer<Song> show, Consumer<Boolean> pressed) {
@@ -120,7 +125,7 @@ final class MusicClient {
         long since = readingSince = clock.getAsLong();
         int mine = run;
         background.execute(() -> {
-            Song song = read(mine, since);
+            Song song = withIcon(read(mine, since), mine, since);
             main.execute(() -> {
                 reading = false;
                 // A late answer is from before: the access or the player may be gone since.
@@ -158,6 +163,23 @@ final class MusicClient {
         } catch (Exception gone) {
             return keep("", null, null);
         }
+    }
+
+    /** [song] with its app's icon, asked once for each session of an app Maps has no drawing of. */
+    private Song withIcon(Song song, int mine, long since) {
+        if (song == null || song.source.equals("Spotify") || song.source.equals("YouTube Music")) return song;
+        if (!song.sessionId.equals(iconOf)) {
+            try {
+                Map<String, Object> answer = port.call("icon", null, song.sessionId);
+                if (!current(mine, since)) return null;
+                icon = answer != null ? answer.get("icon") : null;
+                iconOf = song.sessionId;
+            } catch (Exception gone) {
+                return song; // asked again by the next read
+            }
+        }
+        song.icon = icon;
+        return song;
     }
 
     private Song keep(String artOf, Object art, Song song) {

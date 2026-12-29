@@ -346,6 +346,8 @@ final class MusicCard implements Application.ActivityLifecycleCallbacks {
 
         Card(Context context, Press press, Runnable onFold) {
             super(context);
+            // The C5 runs every app right to left (its SystemUI sets debug.force_rtl on a right-hand-drive car); a player reads left to right.
+            setLayoutDirection(LAYOUT_DIRECTION_LTR);
             setMotionEventSplittingEnabled(false); // a second finger goes to the first one's button and ends its press
             setOrientation(VERTICAL);
             setVisibility(GONE);

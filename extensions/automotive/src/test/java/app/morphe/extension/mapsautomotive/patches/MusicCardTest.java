@@ -157,6 +157,15 @@ public class MusicCardTest {
         assertEquals("past a second box when it does not fit before it", 308, under(207, 567, SEARCH, new int[]{1700, 280, 1800, 300}));
     }
 
+    @Test public void whileMapsGuidesTheCardSitsBesideTheTripCardOnTheDriversSide() {
+        int side = MusicCard.beside(1844, true, 8, TRIP), left = 1844 - side - 380;
+        assertEquals("its right edge one gap before the trip card", TRIP[0] - 8, left + 380);
+        assertTrue("clear of the trip card and of a turn card with lanes, bottoms in line",
+                MusicCard.fits(left, TRIP[3] - 76, left + 380, TRIP[3], 8, Arrays.asList(new int[]{1353, 18, 1826, 360}, TRIP)));
+        assertTrue("the open card too", MusicCard.fits(left, TRIP[3] - 207, left + 380, TRIP[3], 8, Arrays.asList(TURN, TRIP)));
+        assertEquals("a left-hand-drive car: on the other side of its trip card", 493 + 8, MusicCard.beside(1844, false, 8, new int[]{20, 441, 493, 567}));
+    }
+
     @Test public void neverOverMapsCards() {
         int top = under(76, 567, TURN, TRIP);
         assertTrue(top >= TURN[3] + 8 && top + 76 <= TRIP[1] - 8);

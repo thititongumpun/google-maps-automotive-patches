@@ -49,8 +49,9 @@ import java.util.function.Supplier;
  * ({@link MusicClient}).
  * <p>
  * Its side is a row in Maps' Settings: right (the default), left or hidden (nothing is read then). On the side of Maps'
- * cards it goes under them (the search box), and folds itself while Maps guides; on the other side just above Maps' logo
- * and the speed and battery pill.
+ * cards it goes under them (the search box); while Maps guides it folds itself and sits beside the trip card, the same
+ * place whatever the turn card's height, in the driver's reach (owner 2026-12-30). On the other side just above Maps'
+ * logo and the speed and battery pill.
  * <p>
  * Only on MapsActivity on the main display while it is in front, and only with a C5 App that has the song. Maps' cards,
  * menus and buttons come first: where the full card would touch one it is the small card, and where that would too it
@@ -232,6 +233,11 @@ public final class MusicCard implements Application.ActivityLifecycleCallbacks {
         return edge < 0 ? otherwise : edge;
     }
 
+    /** How far from the map's edge a card ends that lies one [gap] beside the [trip] card, towards the middle of the map. */
+    static int beside(int mapWidth, boolean onRight, int gap, int[] trip) {
+        return onRight ? mapWidth - trip[0] + gap : trip[2] + gap;
+    }
+
     /** The sides to try, in order (true: the right one). */
     static List<Boolean> sides(String side) {
         return OFF.equals(side) ? Collections.emptyList() : LEFT.equals(side) ? Collections.singletonList(false) : Arrays.asList(true, false);
@@ -257,15 +263,20 @@ public final class MusicCard implements Application.ActivityLifecycleCallbacks {
         List<Boolean> sides = sides(side(activity));
         View trip = tripCard != 0 ? parent.findViewById(tripCard) : null;
         // Maps' cards take the other side than the pill.
-        boolean folded = fold.now(!sides.isEmpty() && sides.get(0) != MapChip.onRight() && trip != null && trip.isShown() && trip.getHeight() > 0);
+        boolean guides = trip != null && trip.isShown() && trip.getHeight() > 0;
+        boolean folded = fold.now(!sides.isEmpty() && sides.get(0) != MapChip.onRight() && guides);
+        List<int[]> tripBox = new ArrayList<>();
+        if (guides) boxes(trip, parent, where, tripBox);
         for (boolean onRight : sides) {
-            int size = place(now, folded, onRight, parent, where, width, bar, boxes);
+            // Beside the trip card first: a turn card with lanes leaves no room under it, and the other side is out of the driver's reach.
+            int size = tripBox.isEmpty() || onRight == MapChip.onRight() ? HIDDEN : place(now, folded, onRight, parent, where, width, bar, boxes, tripBox.get(0));
+            if (size == HIDDEN) size = place(now, folded, onRight, parent, where, width, bar, boxes, null);
             if (size != HIDDEN) return size;
         }
         return HIDDEN;
     }
 
-    private int place(MusicClient.Song now, boolean folded, boolean onRight, ViewGroup parent, int[] where, int width, int bar, List<int[]> boxes) {
+    private int place(MusicClient.Song now, boolean folded, boolean onRight, ViewGroup parent, int[] where, int width, int bar, List<int[]> boxes, int[] trip) {
         boolean under = onRight != MapChip.onRight();
         // Above Maps' logo and speed limit sign, and above the pill (below it when the pill is at the top).
         int gap = card.dp(GAP_DP), ceiling = gap, floor = parent.getHeight() - card.dp(EDGE_DP);
@@ -287,7 +298,8 @@ public final class MusicCard implements Application.ActivityLifecycleCallbacks {
         List<int[]> line = new ArrayList<>();
         View box = search != 0 ? parent.findViewById(search) : null;
         if (box != null && box.isShown()) boxes(box, parent, where, line);
-        int side = under ? edge(parent.getWidth(), width, onRight, card.dp(EDGE_DP), line.isEmpty() ? boxes : line) : card.dp(EDGE_DP) + bar;
+        int side = trip != null ? beside(parent.getWidth(), onRight, gap, trip)
+                : under ? edge(parent.getWidth(), width, onRight, card.dp(EDGE_DP), line.isEmpty() ? boxes : line) : card.dp(EDGE_DP) + bar;
         int left = onRight ? parent.getWidth() - side - width : side, right = left + width;
         if (left < 0 || right > parent.getWidth()) return HIDDEN;
 
@@ -297,7 +309,8 @@ public final class MusicCard implements Application.ActivityLifecycleCallbacks {
         int[] top = {-1};
         int size = size(now, folded, wanted -> {
             int height = card.bind(now, look, wanted == FULL, night, thai, width);
-            if (under) top[0] = under(left, right, height, highest, lowest, gap, boxes);
+            if (trip != null) top[0] = fits(left, trip[3] - height, right, trip[3], highest, boxes) ? trip[3] - height : -1; // bottoms in line
+            else if (under) top[0] = under(left, right, height, highest, lowest, gap, boxes);
             else top[0] = fits(left, lowest - height, right, lowest, highest, boxes) ? lowest - height : -1;
             return top[0] >= 0;
         });
